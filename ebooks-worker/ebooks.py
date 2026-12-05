@@ -140,8 +140,11 @@ def download_url(key, url):
     return url
 
 
-def download(session, key, url, max_bytes=15_000_000):
-    """The file's bytes and content type, or (None, reason) when it can't or shouldn't be read."""
+def download(session, key, url, max_bytes=8_000_000):
+    """The file's bytes and content type, or (None, reason) when it can't or shouldn't be read.
+
+    Grade and schedule files are small (under 2 MB); bigger files are books and are skipped.
+    """
     time.sleep(PAUSE)
     with session.get(download_url(key, url), timeout=TIMEOUT, stream=True) as response:
         if response.status_code != 200:

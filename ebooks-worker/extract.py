@@ -166,12 +166,14 @@ def rows_from_pdf(data):
     import pdfplumber
 
     started = time.monotonic()
-    header_centers = []
+    header_centers, found_code = [], False
     with pdfplumber.open(io.BytesIO(data)) as pdf:
         for number, page in enumerate(pdf.pages[:60], 1):
             if time.monotonic() - started > PDF_TIME_LIMIT:
                 print(f"    ! stopped after {number - 1} pages (time limit)")
                 return
+            if number > 3 and not found_code:
+                return  # slides, chapters and books: no student code in the first pages
             # keep_blank_chars keeps "Quiz Time" or "02:00 PM" as one cell; cells are split
             # where the gap between letters is wider than a space.
             # Some PDFs draw each letter several times (fake bold): keep one copy.
@@ -180,7 +182,9 @@ def rows_from_pdf(data):
             for line in group_lines(words):
                 line.sort(key=lambda w: w["x0"])
                 texts = [fix_arabic(w["text"].strip()) for w in line]
-                if find_code(texts) is None or not header_centers:
+                has_code = find_code(texts) is not None
+                found_code = found_code or has_code
+                if not has_code or not header_centers:
                     if is_header(texts):
                         header_centers = [(w["x0"] + w["x1"]) / 2 for w in line]
                     yield texts
