@@ -1,0 +1,174 @@
+"""Find the rows about each student in a grades or schedule file.
+
+TAs upload the same kind of table in many shapes: PDFs printed from Excel, .xlsx files and
+Google Sheets. Instead of one parser per TA, every file becomes a list of table rows, and
+any row holding a student code (93xxxxxxx) is kept with the column headers above it:
+
+    {"code": "931230306", "cells": [["ID", "931230306"], ["Score[20]", "17.33"]]}
+"""
+import csv
+import io
+import re
+import unicodedata
+
+CODE = re.compile(r"(?<!\d)(9\d{8})(?!\d)")
+MAX_CELL = 120  # characters kept per cell
+MAX_COLUMNS = 15
+
+GRADE_WORDS = re.compile(r"grade|mark|score|result|درج|نتيج", re.I)
+SCHEDULE_WORDS = re.compile(
+    r"schedule|time\s*table|timetable|time|day|date|room|lab|hall|batch|round|proctor|"
+    r"موعد|مواعيد|ميعاد|جدول|القاعة|المعمل|اليوم|التوقيت",
+    re.I,
+)
+
+
+def clean(value):
+    """A cell as short, single-line text. 931230306.0 from Excel becomes 931230306."""
+    if value is None:
+        return ""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    text = " ".join(str(value).split())
+    return text[:MAX_CELL]
+
+
+def find_code(row):
+    for cell in row:
+        match = CODE.search(cell)
+        if match:
+            return match.group(1)
+    return None
+
+
+def is_header(row):
+    """A row with at least two words and no student code looks like column titles."""
+    filled = [c for c in row if c]
+    return len(filled) >= 2 and not find_code(row) and sum(not c.replace(".", "").isdigit() for c in filled) >= 2
+
+
+def records_from_rows(rows):
+    """Rows of cells -> one record per row that holds a student code.
+
+    The header is the last header-looking row seen before the data row, so a table that
+    repeats its titles on every printed page keeps working.
+    """
+    records, header = [], []
+    for raw in rows:
+        row = [clean(c) for c in raw][:MAX_COLUMNS]
+        if not any(row):
+            continue
+        code = find_code(row)
+        if code is None:
+            if is_header(row):
+                header = row
+            continue
+        cells = []
+        for i, value in enumerate(row):
+            if not value:
+                continue
+            title = header[i] if i < len(header) and header[i] else f"Column {i + 1}"
+            cells.append([title, value])
+        records.append({"code": code, "cells": cells})
+    return records
+
+
+def rows_from_xlsx(data):
+    from openpyxl import load_workbook
+
+    book = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    for sheet in book.worksheets:
+        for row in sheet.iter_rows(values_only=True):
+            yield list(row)
+
+
+def rows_from_csv(data):
+    text = data.decode("utf-8-sig", errors="replace")
+    yield from csv.reader(io.StringIO(text))
+
+
+ARABIC = re.compile(r"[\u0600-\u06FF]")
+
+
+def fix_arabic(text):
+    """Undo the reversed (visual-order) Arabic that some PDFs give back, e.g. "ءاثلاثلا".
+
+    Reversed words end in "لا" instead of starting with "ال"; when they win, the word
+    order and the letters of each Arabic word are flipped back. Latin text and numbers keep
+    their order. Typed-in Arabic (Excel, Sheets) is never touched.
+    """
+    text = unicodedata.normalize("NFKC", text)  # presentation forms -> normal letters
+    if not ARABIC.search(text):
+        return text
+    words = text.split()
+    reversed_score = sum(w.endswith("لا") for w in words) - sum(w.startswith("ال") for w in words)
+    if reversed_score <= 0:
+        return text
+    return " ".join(w[::-1] if ARABIC.search(w) else w for w in reversed(words))
+
+
+def rows_from_pdf(data):
+    """Table rows from a PDF. Uses the drawn table grid when there is one, else lines of text."""
+    import pdfplumber
+
+    with pdfplumber.open(io.BytesIO(data)) as pdf:
+        for page in pdf.pages[:60]:
+            tables = page.extract_tables()
+            if tables:
+                for table in tables:
+                    for row in table:
+                        yield [fix_arabic(c) if c else c for c in row]
+                continue
+            # No ruled table: group words into lines by their vertical position.
+            lines = {}
+            for word in page.extract_words(keep_blank_chars=False, use_text_flow=False):
+                lines.setdefault(round(word["top"] / 3), []).append(word)
+            for _, words in sorted(lines.items()):
+                yield [fix_arabic(w["text"]) for w in sorted(words, key=lambda w: w["x0"])]
+
+
+def file_type(data, content_type, name):
+    name, content_type = name.lower(), (content_type or "").lower()
+    if data[:4] == b"%PDF":
+        return "pdf"
+    if data[:2] == b"PK" and (name.endswith((".xlsx", ".xlsm")) or "spreadsheet" in content_type
+                              or "excel" in content_type or "gsheet" in name):
+        return "xlsx"
+    if name.endswith(".csv") or "text/csv" in content_type:
+        return "csv"
+    return None
+
+
+def extract_records(data, content_type="", name=""):
+    """All student records in a file. Unknown or broken files give an empty list."""
+    kind = file_type(data, content_type, name)
+    readers = {"pdf": rows_from_pdf, "xlsx": rows_from_xlsx, "csv": rows_from_csv}
+    if kind is None:
+        return []
+    try:
+        return records_from_rows(readers[kind](data))
+    except Exception as error:  # a damaged upload must not stop the whole run
+        print(f"  ! could not read {name}: {error}")
+        return []
+
+
+def classify(title, records):
+    """"grades", "schedule" or "list": decides where the file shows on the student's page."""
+    headers = " ".join(h for r in records[:5] for h, _ in r["cells"])
+    grade_headers = re.compile(r"\(\d+\)|\[\d+\]|grade|score|mark|midterm|final|درج", re.I)
+    if GRADE_WORDS.search(title):
+        return "grades"
+    if SCHEDULE_WORDS.search(title):
+        return "schedule"
+    if grade_headers.search(headers):
+        return "grades"
+    if SCHEDULE_WORDS.search(headers):
+        return "schedule"
+    return "list"
+
+
+def worth_reading(key, url):
+    """Skip files that never hold student tables (slides, code, videos, archives...)."""
+    if not key.startswith("storage:"):
+        return True  # Google Sheets and Drive files: download and look
+    return url.lower().rsplit(".", 1)[-1] in {"pdf", "xlsx", "xlsm", "csv"}

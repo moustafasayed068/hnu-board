@@ -19,6 +19,7 @@ Students pick their level and program (no account needed) and see what's due fir
 - [Deploying to PythonAnywhere](#deploying-to-pythonanywhere)
 - [The WhatsApp bot](#the-whatsapp-bot)
 - [The Telegram bot](#the-telegram-bot)
+- [My Board and the e-books worker](#my-board-and-the-e-books-worker)
 - [How imported posts get their level](#how-imported-posts-get-their-level)
 - [Duplicates](#duplicates)
 - [Admin and TAs](#admin-and-tas)
@@ -176,6 +177,9 @@ The site reads everything from `.env` next to `manage.py`. **Never commit `.env`
 | `TELEGRAM_ALLOWED_USER_IDS` | For Telegram | Telegram user IDs allowed to post, comma-separated. |
 | `TELEGRAM_DEFAULT_LEVEL` | Optional | Level for forwarded posts with no level. **Leave empty** so they go to every level. |
 | `COHERE_API_KEY` | For Telegram | Same key as the WhatsApp bot. Empty = simple regex parsing. |
+| `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | For My Board | Sends the login codes, e.g. Gmail (`smtp.gmail.com`) with an app password. Empty = My Board login off. |
+| `MY_BOARD_CONTACT_URL` | Optional | Shown to students whose level isn't covered yet, e.g. `https://wa.me/20...`. |
+| `STUDENT_EMAIL_DOMAIN` | Optional | Default `cit.hnu.edu.eg`. |
 | `GOATCOUNTER_CODE` | Optional | Your goatcounter.com site code to turn on visitor stats. |
 
 After changing `.env` on PythonAnywhere, press **Reload** on the Web tab.
@@ -297,6 +301,14 @@ Only accounts in `TELEGRAM_ALLOWED_USER_IDS` can use it. Anyone else gets "not a
 
 ---
 
+## My Board and the e-books worker
+
+Students open **My Board** (`/me/`), type their student code and university email, and get a 6-digit code by email. Their page then shows every row about them in the grade and schedule files TAs upload to the e-books platform: quiz times, exam rooms, midterm grades. The email must end in the code's last 7 digits (`Name.Surname.1230306@cit.hnu.edu.eg`), so nobody can open another student's page.
+
+The rows come from `ebooks-worker/`, a Python script that GitHub Actions runs every hour with students' own platform logins (one per level + program). It opens only what changed, reads PDFs, Excel files and Google Sheets, and posts the rows to `/ingest/ebooks/`. Setup, schedule, costs and troubleshooting: [`ebooks-worker/SETUP.md`](ebooks-worker/SETUP.md).
+
+---
+
 ## How imported posts get their level
 
 1. **Stated in the post** ("الفرقة الرابعة", "4th year", "الفرقة الثالثة والرابعة" → 3 and 4).
@@ -370,9 +382,10 @@ If the text is edited before forwarding, it counts as a new post; delete the ext
 
 ```bash
 python manage.py test board
+python -m unittest discover ebooks-worker   # the worker's readers
 ```
 
-118 tests cover the models, public views, admin permissions, both imports (duplicates, levels, tags, fixes), the Telegram commands, calendar files, link safety and the level-fix command. The Cohere and Telegram APIs are mocked, so tests need no network.
+Board tests cover the models, public views, admin permissions, both imports (duplicates, levels, tags, fixes), the Telegram commands, calendar files, link safety and the level-fix command. The Cohere and Telegram APIs are mocked, so tests need no network.
 
 Production check (with production env vars):
 
@@ -387,7 +400,7 @@ python manage.py check --deploy
 The full design and every decision are in [`PLAN.md`](PLAN.md); rules for AI assistants are in [`CLAUDE.md`](CLAUDE.md). In short:
 
 - One Django app (`board`), Django + `python-dotenv` only, plain CSS and minimal vanilla JS, SQLite.
-- Public pages are read-only. Writes go through the admin, plus two approved imports: `/ingest/` (WhatsApp, token) and `/telegram/<secret>/` (owner only).
+- Public pages are read-only. Writes go through the admin, plus approved imports: `/ingest/` (WhatsApp, token), `/telegram/<secret>/` (owner only) and `/ingest/ebooks/` (e-books worker, token). The only login for students is My Board (`/me/`).
 - Permissions are enforced on the server, never by hiding buttons.
 - Links are `http`/`https` only and open with `rel="noopener noreferrer"`.
 - Times are Cairo time (`Africa/Cairo`, `USE_TZ = True`).

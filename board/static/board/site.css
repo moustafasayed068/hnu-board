@@ -181,3 +181,30 @@ main { max-width: 46rem; margin: 0 auto; padding: 1rem 1rem 2rem; }
   font-size: 1.3rem; line-height: 1; cursor: pointer;
 }
 .notice__close:hover, .notice__close:focus-visible { background: rgba(255, 255, 255, 0.32); }
+
+/* ---- My Board ---- */
+.site-header { display: flex; align-items: center; gap: 0.6rem; }
+.site-header .brand { flex: 1; }
+.my-board-link {
+  flex: none; font-weight: 600; font-size: 0.9rem; text-decoration: none;
+  border: 1px solid var(--line); border-radius: 999px; padding: 0.35rem 0.8rem;
+}
+.me-box { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 1.2rem; }
+.me-box h1, .me-head h1 { font-size: 1.4rem; color: var(--navy); }
+.me-lead { color: var(--muted); margin: 0.3rem 0 1rem; }
+.me-alert { background: #fff6ec; border: 1px solid #f1d2b5; border-radius: 10px; padding: 0.8rem; margin-bottom: 1rem; }
+.me-alert p + p { margin-top: 0.4rem; }
+.me-form p { margin-bottom: 0.9rem; }
+.me-form label { display: block; font-weight: 600; margin-bottom: 0.3rem; }
+.me-form input {
+  width: 100%; font: inherit; padding: 0.6rem 0.7rem; border: 1px solid var(--line); border-radius: 10px;
+}
+.me-form .errorlist { color: #b3261e; list-style: none; padding: 0; margin: 0.3rem 0 0; font-size: 0.9rem; }
+.me-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 0.6rem; }
+.me-note { margin-bottom: 0.6rem; }
+.me-section { font-size: 1rem; margin: 1.2rem 0 0.6rem; color: var(--navy); }
+.me-record { margin-bottom: 0.7rem; }
+.me-cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.5rem; margin: 0.6rem 0; }
+.me-cells div { background: var(--page); border-radius: 8px; padding: 0.4rem 0.6rem; }
+.me-cells dt { font-size: 0.75rem; color: var(--muted); }
+.me-cells dd { margin: 0; font-weight: 600; }

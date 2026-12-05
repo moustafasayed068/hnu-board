@@ -1,0 +1,8 @@
+<article class="card me-record">
+  <p class="card__meta"><span class="tag">{{ record.file.subject.name }}</span><span>{{ record.file.found_at|date:"j M" }}</span></p>
+  <h3 dir="auto">{{ record.file.title }}</h3>
+  <dl class="me-cells">
+    {% for cell in record.cells_shown %}<div><dt dir="auto">{{ cell.0 }}</dt><dd dir="auto">{{ cell.1 }}</dd></div>{% endfor %}
+  </dl>
+  <p class="card__foot"><a href="{{ record.file.url }}" target="_blank" rel="noopener noreferrer">Open the original file</a></p>
+</article>

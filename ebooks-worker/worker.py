@@ -1,0 +1,129 @@
+"""Check the HNU e-books platform for new files and send them to the board.
+
+Runs on GitHub Actions every hour (see .github/workflows/ebooks-worker.yml), or by hand:
+
+    python ebooks-worker/worker.py            # check and send
+    python ebooks-worker/worker.py --dry-run  # check and print, send nothing
+    python ebooks-worker/worker.py --file grades.pdf   # test the table reader on one file
+
+Settings come from environment variables (GitHub secrets on Actions):
+    EBOOKS_ACCOUNTS  JSON list: [{"email": "...", "password": "...", "level": 4, "program": "ds"}]
+    BOARD_URL        e.g. https://mosuatafa.pythonanywhere.com
+    INGEST_TOKEN     the same secret as INGEST_TOKEN on the board
+
+One run per account: log in, read each subject page's section counts, open only the
+sections whose count changed since last time, download new tables and keep the rows that
+hold a student code. The board remembers the counts and the files it already has.
+"""
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+import requests
+
+import ebooks
+import extract
+
+BATCH = 8  # files per POST, so one request never gets too large
+
+
+def board_request(method, path, **kwargs):
+    url = os.environ["BOARD_URL"].rstrip("/") + path
+    headers = {"X-Ingest-Token": os.environ["INGEST_TOKEN"]}
+    response = requests.request(method, url, headers=headers, timeout=60, **kwargs)
+    response.raise_for_status()
+    return response.json()
+
+
+def check_account(account, state, already_done):
+    """Everything new for one account: (subjects, files)."""
+    session = ebooks.new_session()
+    ebooks.login(session, account["email"], account["password"])
+    subjects, files = [], []
+    for subject in ebooks.list_subjects(session):
+        if subject["id"] in already_done:  # a course shared by two accounts' programs
+            continue
+        already_done.add(subject["id"])
+        counts = ebooks.section_counts(session, subject["id"])
+        before = state["counts"].get(str(subject["id"]), {})
+        subjects.append({**subject, "counts": counts})
+        changed = [s for s, n in counts.items() if before.get(str(s)) != n]
+        print(f"- {subject['name']} ({subject['id']}): {counts} changed={changed}")
+        for section in changed:
+            for item in ebooks.section_items(session, subject["id"], section):
+                for link in item["links"]:
+                    key = ebooks.file_key(link)
+                    if not key or key in state["known"] or not extract.worth_reading(key, link):
+                        continue
+                    state["known"].add(key)  # never read the same file twice in one run
+                    files.append(read_file(session, key, link, item, subject["id"], section))
+    return subjects, files
+
+
+def read_file(session, key, url, item, subject_id, section):
+    data, content_type = ebooks.download(session, key, url)
+    records = extract.extract_records(data, content_type, key + " " + url) if data else []
+    kind = extract.classify(item["title"], records)
+    print(f"  + {item['title']!r}: {len(records)} student rows ({kind})")
+    return {
+        "key": key,
+        "subject_id": subject_id,
+        "section": section,
+        "title": item["title"],
+        "url": url,
+        "kind": kind,
+        "records": records,
+    }
+
+
+def run(dry_run=False):
+    accounts = json.loads(os.environ["EBOOKS_ACCOUNTS"])
+    if dry_run:
+        state = {"counts": {}, "known": set()}
+    else:
+        raw = board_request("GET", "/ingest/ebooks/state/")
+        state = {"counts": raw["counts"], "known": set(raw["known"])}
+
+    failed, already_done = 0, set()
+    for number, account in enumerate(accounts, 1):
+        label = f"account {number} (level {account.get('level')}, {account.get('program')})"
+        print(f"== {label}")
+        try:
+            subjects, files = check_account(account, state, already_done)
+        except (ebooks.LoginError, requests.RequestException) as error:
+            print(f"!! {label}: {error}")  # never print the email or password
+            failed += 1
+            continue
+        if dry_run:
+            print(json.dumps({"subjects": subjects, "files": files}, ensure_ascii=False, indent=1)[:4000])
+            continue
+        payload = {"level": account.get("level"), "program": account.get("program"), "subjects": subjects}
+        # Counts go with the last batch: if an earlier batch fails, the next run tries again.
+        batches = [files[i:i + BATCH] for i in range(0, len(files), BATCH)] or [[]]
+        for i, batch in enumerate(batches):
+            last = i == len(batches) - 1
+            result = board_request("POST", "/ingest/ebooks/",
+                                   json={**payload, "subjects": subjects if last else [], "files": batch})
+            print(f"   sent {len(batch)} files: {result}")
+    return 1 if failed == len(accounts) else 0
+
+
+def test_file(path):
+    data = Path(path).read_bytes()
+    records = extract.extract_records(data, "", path)
+    print(f"{len(records)} student rows, looks like: {extract.classify(Path(path).stem, records)}")
+    for record in records[:10]:
+        print(record)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--dry-run", action="store_true", help="check and print; send nothing")
+    parser.add_argument("--file", help="only test the table reader on a local file")
+    args = parser.parse_args()
+    if args.file:
+        test_file(args.file)
+    else:
+        sys.exit(run(dry_run=args.dry_run))

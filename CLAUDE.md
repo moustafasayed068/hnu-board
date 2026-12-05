@@ -8,7 +8,8 @@ A lightweight Django site for Helwan National University (HNU). Students pick th
 
 ## How to work with me (important)
 
-I am a CS student learning Django backend development. I want to understand and write the code myself.
+I am a CS student learning Django backend development. I want to understand and write the code myself
+(unless I ask you to build a feature end to end, as for My Board).
 
 - Work **one milestone at a time** (M1–M9 in `PLAN.md`). Ask which milestone we are on if unclear.
 - At the start of a milestone: explain the concepts it needs in a few short paragraphs, then list the files we will touch.
@@ -46,6 +47,18 @@ Also approved (19 Oct 2026, see `PLAN.md`, "Telegram import"): `board/telegram.p
 phone when the PC is off. Guarded by `TELEGRAM_WEBHOOK_SECRET` (URL + header) and
 `TELEGRAM_ALLOWED_USER_IDS`; empty token/secret = 404. Parses with Cohere via `board/llm.py`
 (standard library only). Both imports deduplicate by `Post.source_id` and `Post.text_hash`.
+
+### Approved exception: My Board (e-books import + student login)
+
+Approved by the owner on 5 Dec 2026 (see `PLAN.md`, "My Board"). It lifts three rules for this feature only:
+- A background worker, `ebooks-worker/` (Python, own `requirements.txt`: `requests`, `pdfplumber`,
+  `openpyxl`), runs on GitHub Actions (`.github/workflows/ebooks-worker.yml`), never on PythonAnywhere.
+- Two more token endpoints in `board/ebooks.py`: `GET /ingest/ebooks/state/`, `POST /ingest/ebooks/`
+  (same `INGEST_TOKEN`; empty = 404).
+- A student login for `/me/` only (`board/me.py`): code + university email + emailed one-time code, kept in
+  the session. No student user accounts; the rest of the site stays public and account-free.
+Grades are personal: only the logged-in student sees their rows, the e-books models are superuser-only in
+the admin, and `/backup` excludes them. Don't add other endpoints or dependencies on the back of this.
 
 ## Data model summary
 

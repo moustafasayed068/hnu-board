@@ -1,0 +1,165 @@
+import json
+import re
+from datetime import timedelta
+
+from django.core import mail
+from django.test import override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from board.models import EbookFile, EbookSubject, LoginCode, StudentRecord
+
+from .base import BoardTestCase
+
+TOKEN = "test-token"
+CODE = "931230306"
+EMAIL = "Mostafa.Ammar.1230306@cit.hnu.edu.eg"
+
+
+def grades_file(key="storage:37219", code=CODE, score="17.33"):
+    return {
+        "key": key, "subject_id": 67451, "section": 5, "title": "Midterm Grades",
+        "url": f"https://e-books.hnu.edu.eg/storage/{key.split(':')[1]}/Midterm-Grades.pdf",
+        "kind": "grades",
+        "records": [
+            {"code": code, "cells": [["ID", code], ["Score[20]", score]]},
+            {"code": "931230307", "cells": [["ID", "931230307"], ["Score[20]", "12"]]},
+        ],
+    }
+
+
+@override_settings(INGEST_TOKEN=TOKEN)
+class EbooksIngestTests(BoardTestCase):
+    def post(self, payload, token=TOKEN):
+        return self.client.post(reverse("board:ebooks_ingest"), json.dumps(payload),
+                                content_type="application/json", headers={"X-Ingest-Token": token})
+
+    def test_wrong_token_is_rejected(self):
+        self.assertEqual(self.post({"files": [grades_file()]}, token="nope").status_code, 403)
+        self.assertEqual(self.client.get(reverse("board:ebooks_state")).status_code, 403)
+        self.assertFalse(EbookFile.objects.exists())
+
+    @override_settings(INGEST_TOKEN="")
+    def test_switched_off_without_token(self):
+        self.assertEqual(self.post({}, token="").status_code, 404)
+
+    def test_saves_subjects_files_and_rows(self):
+        payload = {"level": 3, "program": "ds", "files": [grades_file()],
+                   "subjects": [{"id": 67451, "name": "تعزيز التعلم", "counts": {"5": 29, "2": 6}}]}
+        response = self.post(payload)
+        self.assertEqual(response.json(), {"files": 1, "records": 2})
+        subject = EbookSubject.objects.get(subject_id=67451)
+        self.assertEqual((subject.name, subject.level, subject.program), ("تعزيز التعلم", self.level3, self.ds))
+        self.assertEqual(subject.counts, {"5": 29, "2": 6})
+        self.assertEqual(StudentRecord.objects.get(student_code=CODE).cells[1], ["Score[20]", "17.33"])
+
+        state = self.client.get(reverse("board:ebooks_state"), headers={"X-Ingest-Token": TOKEN}).json()
+        self.assertEqual(state, {"counts": {"67451": {"5": 29, "2": 6}}, "known": ["storage:37219"]})
+
+    def test_same_file_is_saved_once(self):
+        self.post({"files": [grades_file()]})
+        self.assertEqual(self.post({"files": [grades_file()]}).json(), {"files": 0, "records": 0})
+        self.assertEqual(StudentRecord.objects.count(), 2)
+
+    def test_bad_rows_and_links_are_dropped(self):
+        bad_link = {**grades_file("storage:2"), "url": "javascript:alert(1)"}
+        bad_rows = grades_file("storage:3")
+        bad_rows["records"] += [{"code": "12345", "cells": []}, "oops", {"code": CODE, "cells": ["x", [1]]}]
+        result = self.post({"files": [bad_link, bad_rows]}).json()
+        self.assertEqual(result, {"files": 1, "records": 3})
+        self.assertEqual(StudentRecord.objects.filter(cells=[]).count(), 1)
+
+
+@override_settings(MY_BOARD_ENABLED=True, STUDENT_EMAIL_DOMAIN="cit.hnu.edu.eg",
+                   EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+class MyBoardTests(BoardTestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        subject = EbookSubject.objects.create(subject_id=67451, name="Reinforcement Learning")
+        grades = EbookFile.objects.create(key="storage:1", subject=subject, section=5,
+                                          title="Midterm Grades", url="https://e-books.hnu.edu.eg/storage/1/a.pdf",
+                                          kind="grades")
+        quiz = EbookFile.objects.create(key="storage:2", subject=subject, section=5,
+                                        title="Quiz 2 timetable", url="https://e-books.hnu.edu.eg/storage/2/b.pdf",
+                                        kind="schedule")
+        StudentRecord.objects.create(file=grades, student_code=CODE, cells=[["ID", CODE], ["Score[20]", "17.33"]])
+        StudentRecord.objects.create(file=grades, student_code="931230307", cells=[["ID", "931230307"], ["Score[20]", "12"]])
+        StudentRecord.objects.create(file=quiz, student_code=CODE, cells=[["Quiz Time", "14:00 - 14:15"], ["Day", "Tuesday"]])
+
+    def login(self, code=CODE, email=EMAIL):
+        return self.client.post(reverse("board:me_login"), {"student_code": code, "email": email})
+
+    def emailed_code(self):
+        return re.search(r"\b(\d{6})\b", mail.outbox[-1].body).group(1)
+
+    def test_page_needs_login(self):
+        self.assertRedirects(self.client.get(reverse("board:me")), reverse("board:me_login"))
+
+    def test_full_login_shows_only_my_rows(self):
+        response = self.login()
+        self.assertRedirects(response, reverse("board:me_verify"))
+        self.assertEqual(mail.outbox[0].to, [EMAIL])
+        response = self.client.post(reverse("board:me_verify"), {"code": self.emailed_code()})
+        self.assertRedirects(response, reverse("board:me"))
+        page = self.client.get(reverse("board:me"))
+        self.assertContains(page, "17.33")
+        self.assertContains(page, "14:00 - 14:15")
+        self.assertNotContains(page, "931230307")
+        self.assertNotContains(page, ">12<")
+
+    def test_email_must_belong_to_the_code(self):
+        for email in ["someone.1230307@cit.hnu.edu.eg", "Mostafa.Ammar.1230306@gmail.com", "x1230306@cit.hnu.edu.eg.evil.com"]:
+            response = self.login(email=email)
+            self.assertEqual(response.status_code, 200, email)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_code_not_in_any_file_gets_the_contact_message(self):
+        response = self.login(code="931250999", email="a.b.1250999@cit.hnu.edu.eg")
+        self.assertContains(response, "isn't on My Board yet")
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_wrong_code_counts_attempts_then_expires(self):
+        self.login()
+        right = self.emailed_code()
+        wrong = "000000" if right != "000000" else "111111"
+        for _ in range(5):
+            self.client.post(reverse("board:me_verify"), {"code": wrong})
+        response = self.client.post(reverse("board:me_verify"), {"code": right})
+        self.assertContains(response, "expired")
+        self.assertRedirects(self.client.get(reverse("board:me")), reverse("board:me_login"))
+
+    def test_old_code_is_refused(self):
+        self.login()
+        LoginCode.objects.update(created_at=timezone.now() - timedelta(minutes=11))
+        response = self.client.post(reverse("board:me_verify"), {"code": self.emailed_code()})
+        self.assertContains(response, "expired")
+
+    def test_codes_per_hour_are_limited(self):
+        for _ in range(4):
+            self.client.get(reverse("board:me_login"))
+            response = self.login()
+        self.assertContains(response, "Too many codes")
+        self.assertEqual(len(mail.outbox), 3)
+
+    def test_hidden_file_is_not_shown(self):
+        EbookFile.objects.filter(kind="grades").update(is_hidden=True)
+        self.login()
+        self.client.post(reverse("board:me_verify"), {"code": self.emailed_code()})
+        self.assertNotContains(self.client.get(reverse("board:me")), "17.33")
+
+    def test_logout(self):
+        self.login()
+        self.client.post(reverse("board:me_verify"), {"code": self.emailed_code()})
+        self.client.post(reverse("board:me_logout"))
+        self.assertRedirects(self.client.get(reverse("board:me")), reverse("board:me_login"))
+
+    @override_settings(MY_BOARD_ENABLED=False)
+    def test_switched_off_without_email_server(self):
+        response = self.login()
+        self.assertContains(response, "switched off")
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_ta_cannot_see_student_data_in_admin(self):
+        self.client.force_login(self.ta)
+        self.assertEqual(self.client.get("/manage/board/ebookfile/").status_code, 403)

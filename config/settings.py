@@ -140,6 +140,25 @@ TELEGRAM_DEFAULT_LEVEL = int(os.environ.get('TELEGRAM_DEFAULT_LEVEL') or 0)
 COHERE_API_KEY = os.environ.get('COHERE_API_KEY', '').strip()
 COHERE_MODEL = os.environ.get('COHERE_MODEL', 'command-a-03-2025')
 
+# My Board (board/me.py): students log in with a code emailed to their university address.
+# Email settings, e.g. Gmail with an app password (PythonAnywhere free accounts can only send
+# through Gmail): EMAIL_HOST=smtp.gmail.com, EMAIL_HOST_USER=you@gmail.com.
+EMAIL_HOST = os.environ.get('EMAIL_HOST', '').strip()
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT') or 587)
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '').strip()
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '').strip()
+EMAIL_USE_TLS = True
+EMAIL_TIMEOUT = 20
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', '').strip() or EMAIL_HOST_USER or 'webmaster@localhost'
+if DEBUG and not EMAIL_HOST:
+    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'  # codes print in the terminal
+# No email server = the login can't send codes, so the page says it is switched off.
+MY_BOARD_ENABLED = bool(EMAIL_HOST) or DEBUG
+# Domain of the university addresses (name.1230306@cit.hnu.edu.eg).
+STUDENT_EMAIL_DOMAIN = os.environ.get('STUDENT_EMAIL_DOMAIN', 'cit.hnu.edu.eg').strip()
+# Where students whose level/program isn't covered yet can reach you, e.g. https://wa.me/2011...
+MY_BOARD_CONTACT_URL = os.environ.get('MY_BOARD_CONTACT_URL', '').strip()
+
 # Optional visitor stats (goatcounter.com, no cookies). Your site code, e.g. "hnuboard". Empty = off.
 GOATCOUNTER_CODE = os.environ.get('GOATCOUNTER_CODE', '').strip()
 

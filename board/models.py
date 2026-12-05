@@ -243,3 +243,80 @@ class SiteNotice(models.Model):
     @classmethod
     def current(cls):
         return cls.objects.filter(is_active=True).first()
+
+
+# --- My Board: files read from the e-books platform by ebooks-worker/ (see PLAN.md) ---
+
+
+class EbookSubject(models.Model):
+    """A subject on e-books.hnu.edu.eg, with how many items each section had at the last check."""
+
+    subject_id = models.PositiveIntegerField(unique=True, help_text="The number in the platform's URL.")
+    name = models.CharField(max_length=200)
+    level = models.ForeignKey(AcademicYear, on_delete=models.SET_NULL, null=True, blank=True)
+    program = models.ForeignKey(Program, on_delete=models.SET_NULL, null=True, blank=True)
+    counts = models.JSONField(default=dict, blank=True, help_text='e.g. {"2": 6, "5": 29}')
+    checked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name = "e-books subject"
+
+    def __str__(self):
+        return self.name
+
+
+class EbookFile(models.Model):
+    """One file (PDF, Excel, Google Sheet) seen on the platform. Read once, never again."""
+
+    class Kind(models.TextChoices):
+        GRADES = "grades", "Grades"
+        SCHEDULE = "schedule", "Schedule"
+        LIST = "list", "Other list"
+
+    key = models.CharField(max_length=120, unique=True, help_text="storage:<id>, gsheet:<id> or gdrive:<id>")
+    subject = models.ForeignKey(EbookSubject, on_delete=models.CASCADE, related_name="files")
+    section = models.PositiveSmallIntegerField()
+    title = models.CharField(max_length=200)
+    url = models.URLField(max_length=500, validators=[validate_http_url])
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.LIST)
+    is_hidden = models.BooleanField(default=False, help_text="Tick to hide it from students (wrong file, wrong data).")
+    found_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-found_at"]
+        verbose_name = "e-books file"
+
+    def __str__(self):
+        return self.title
+
+
+class StudentRecord(models.Model):
+    """One table row about one student, e.g. [["ID", "931230306"], ["Score[20]", "17.33"]]."""
+
+    file = models.ForeignKey(EbookFile, on_delete=models.CASCADE, related_name="records")
+    student_code = models.CharField(max_length=9, db_index=True)
+    cells = models.JSONField(default=list)
+
+    class Meta:
+        ordering = ["file", "pk"]
+
+    def __str__(self):
+        return f"{self.student_code} in {self.file}"
+
+
+class LoginCode(models.Model):
+    """A one-time code emailed to a student's university address to open their My Board page."""
+
+    student_code = models.CharField(max_length=9, db_index=True)
+    email = models.EmailField()
+    code_hash = models.CharField(max_length=64)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    used = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.student_code} at {self.created_at:%Y-%m-%d %H:%M}"

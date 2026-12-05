@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import AcademicYear, Course, Post, Program, SiteNotice
+from .models import AcademicYear, Course, EbookFile, EbookSubject, Post, Program, SiteNotice
 
 
 @admin.register(AcademicYear)
@@ -60,3 +60,39 @@ class SiteNoticeAdmin(admin.ModelAdmin):
 
     list_display = ["text", "is_active", "created_at"]
     list_editable = ["is_active"]
+
+
+class SuperuserOnlyAdmin(admin.ModelAdmin):
+    """My Board data holds students' grades: only superusers may see it, never TAs."""
+
+    def has_module_permission(self, request):
+        return request.user.is_superuser
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_add_permission(self, request):
+        return False  # only the worker adds these
+
+
+@admin.register(EbookSubject)
+class EbookSubjectAdmin(SuperuserOnlyAdmin):
+    list_display = ["name", "subject_id", "level", "program", "checked_at"]
+    list_filter = ["level", "program"]
+    fields = ["name", "subject_id", "level", "program", "counts", "checked_at"]
+    readonly_fields = ["subject_id", "counts", "checked_at"]
+
+
+@admin.register(EbookFile)
+class EbookFileAdmin(SuperuserOnlyAdmin):
+    """To hide a wrongly read file from students, tick "is hidden" (deleting it means the worker reads it again)."""
+
+    list_display = ["title", "subject", "kind", "row_count", "is_hidden", "found_at"]
+    list_filter = ["kind", "is_hidden", "subject"]
+    list_editable = ["kind", "is_hidden"]
+    search_fields = ["title", "key"]
+    readonly_fields = ["key", "subject", "section", "url", "found_at"]
+
+    @admin.display(description="student rows")
+    def row_count(self, obj):
+        return obj.records.count()

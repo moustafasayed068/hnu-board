@@ -1,0 +1,27 @@
+{% extends "board/base.html" %}
+
+{% block title %}My Board | HNU Board{% endblock %}
+
+{% block content %}
+<section class="me-head">
+  <div>
+    <h1>My Board</h1>
+    <p class="hint">Student code {{ student_code }}{% if checked_at %} · Checked {{ checked_at|timesince }} ago{% endif %}</p>
+  </div>
+  <form method="post" action="{% url 'board:me_logout' %}">{% csrf_token %}<button type="submit" class="button">Log out</button></form>
+</section>
+
+<p class="hint me-note">Copied automatically from the files on the e-books platform. If something looks wrong, open the original file.</p>
+
+
+<h2 class="me-section">Quiz times &amp; schedules</h2>
+{% for record in schedules %}{% include "board/_me_record.html" %}{% empty %}<p class="hint">No schedule with your code yet.</p>{% endfor %}
+
+<h2 class="me-section">Grades</h2>
+{% for record in grades %}{% include "board/_me_record.html" %}{% empty %}<p class="hint">No grades with your code yet.</p>{% endfor %}
+
+{% if lists %}
+<h2 class="me-section">Other lists you're on</h2>
+{% for record in lists %}{% include "board/_me_record.html" %}{% endfor %}
+{% endif %}
+{% endblock %}

@@ -385,6 +385,32 @@ The WhatsApp bot only runs while the owner's PC is on. To publish from the phone
 - Old posts: `python manage.py fix_import_levels` (dry run) / `--apply` re-asks the LLM for course-less imported posts and moves them; one Cohere call per message.
 - Telegram: `#L3 #L4` when forwarding or in a reply sets several levels; a reply `#L3` on an all-levels post leaves one Level 3 post.
 
+## My Board: e-books import and student login (5 Dec 2026, approved by the owner)
+
+Students asked for their own quiz times, exam rooms and grades in one place. TAs already upload them to the
+e-books platform (`e-books.hnu.edu.eg`) as PDFs, Excel files and Google Sheets; the board now reads them.
+
+- **Worker:** `ebooks-worker/` (Python: `requests`, `pdfplumber`, `openpyxl`) on GitHub Actions, every hour
+  08:17–02:17 Cairo time plus 05:17 (`.github/workflows/ebooks-worker.yml`). It logs in with students' own
+  platform accounts (one per level + program, secret `EBOOKS_ACCOUNTS`), opens only sections whose item count
+  changed, downloads only new tables and keeps every row holding a student code with its column titles.
+  Setup: `ebooks-worker/SETUP.md`.
+- **Why outside PythonAnywhere:** free accounts can only reach an allowlist of sites and run one scheduled task
+  a day. GitHub Actions is free for public repositories; the board stays the only website and keeps its domain.
+- **Endpoints:** `GET /ingest/ebooks/state/` and `POST /ingest/ebooks/` (`board/ebooks.py`), same `INGEST_TOKEN`
+  as the WhatsApp import (empty = 404). Files are deduplicated by `EbookFile.key` (`storage:<id>`,
+  `gsheet:<id>`, `gdrive:<id>`).
+- **Models:** `EbookSubject` (platform subject, section counts), `EbookFile` (kind grades / schedule / list,
+  `is_hidden`), `StudentRecord` (student code + cells), `LoginCode`.
+- **Student login (`/me/`, `board/me.py`):** code + university email; the email must end in the code's last 7
+  digits at `STUDENT_EMAIL_DOMAIN` (`cit.hnu.edu.eg`). A 6-digit code is emailed (stored as a keyed hash,
+  10 minutes, 5 tries, 3 emails an hour). The session lasts 30 days. No user accounts are created. A code found
+  in no file gets "your level isn't on My Board yet" with `MY_BOARD_CONTACT_URL`, and no email is sent.
+- **Everything else is unchanged:** the board, posts and imports stay public and account-free.
+- **Privacy:** a student sees only their own rows; the e-books models are superuser-only in the admin;
+  Telegram `/backup` excludes them.
+- **Tests:** `board/tests/test_my_board.py`, `ebooks-worker/test_worker.py`.
+
 ## Optional later improvements (not MVP)
 
 | Improvement | Add it when |

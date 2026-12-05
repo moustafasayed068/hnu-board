@@ -1,0 +1,38 @@
+{% extends "board/base.html" %}
+
+{% block title %}My Board | HNU Board{% endblock %}
+
+{% block content %}
+<section class="me-box">
+  <h1>My Board</h1>
+  <p class="me-lead">Your own quiz times, exam rooms and grades, picked from the files your TAs upload to the e-books platform.</p>
+
+  {% if not enabled %}
+    <p class="me-alert">Logging in is switched off for now. The rest of the board works as usual.</p>
+  {% elif not_covered %}
+    <div class="me-alert">
+      <p><strong>Your level or program isn't on My Board yet.</strong> We haven't seen your student code in any file so far.</p>
+      <p>Want it added? {% if contact_url %}<a href="{{ contact_url }}" target="_blank" rel="noopener noreferrer">Send us a message</a>{% else %}Message the board owner{% endif %} with your level and program.</p>
+    </div>
+  {% endif %}
+
+  {% if enabled %}
+  <form method="post" class="me-form" novalidate>
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <p>
+      <label for="{{ form.student_code.id_for_label }}">Student code</label>
+      <input type="text" name="student_code" id="{{ form.student_code.id_for_label }}" inputmode="numeric" autocomplete="username" placeholder="931230306" value="{{ form.student_code.value|default:'' }}" required>
+      {{ form.student_code.errors }}
+    </p>
+    <p>
+      <label for="{{ form.email.id_for_label }}">University email</label>
+      <input type="email" name="email" id="{{ form.email.id_for_label }}" autocomplete="email" placeholder="Name.Surname.1230306@cit.hnu.edu.eg" value="{{ form.email.value|default:'' }}" required>
+      {{ form.email.errors }}
+    </p>
+    <button type="submit" class="button button--primary">Email me a code</button>
+    <p class="hint">We send a 6-digit code to your university email. Only you can read it, so only you can open your page.</p>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

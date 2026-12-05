@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import ingest, telegram, views
+from . import ebooks, ingest, me, telegram, views
 
 app_name = "board"
 
@@ -11,6 +11,14 @@ urlpatterns = [
     # WhatsApp import, used only by whatsapp-bot/ (see board/ingest.py)
     path("ingest/", ingest.ingest_post, name="ingest_post"),
     path("ingest/courses/", ingest.ingest_courses, name="ingest_courses"),
+    # My Board: a student's own quiz times and grades (login by university email, board/me.py)
+    path("me/", me.my_board, name="me"),
+    path("me/login/", me.me_login, name="me_login"),
+    path("me/verify/", me.me_verify, name="me_verify"),
+    path("me/logout/", me.me_logout, name="me_logout"),
+    # E-books import, used only by ebooks-worker/ (see board/ebooks.py)
+    path("ingest/ebooks/", ebooks.ebooks_ingest, name="ebooks_ingest"),
+    path("ingest/ebooks/state/", ebooks.ebooks_state, name="ebooks_state"),
     # Telegram import: Telegram calls this when you forward a post to the bot (see board/telegram.py)
     path("telegram/<str:secret>/", telegram.telegram_webhook, name="telegram_webhook"),
 ]

@@ -1,0 +1,55 @@
+# Checks the HNU e-books platform for new grades and schedules and sends them to the board.
+# Setup: ebooks-worker/SETUP.md. Times are UTC: Cairo is UTC+2 in winter (UTC+3 in summer).
+name: e-books worker
+
+on:
+  schedule:
+    - cron: "17 6-23 * * *"  # every hour, 08:17-01:17 Cairo time
+    - cron: "17 0 * * *"     # 02:17 Cairo: TAs often upload late at night
+    - cron: "17 3 * * *"     # 05:17 Cairo: catch what came in overnight
+  workflow_dispatch: {}      # "Run workflow" button for a check right now
+
+permissions:
+  contents: read
+  actions: write  # only for the keep-alive step below
+
+concurrency:
+  group: ebooks-worker  # never two runs at once
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ebooks-worker/requirements.txt
+      - run: pip install -r ebooks-worker/requirements.txt
+      - name: Check the platform and send new files
+        run: python ebooks-worker/worker.py
+        env:
+          EBOOKS_ACCOUNTS: ${{ secrets.EBOOKS_ACCOUNTS }}
+          INGEST_TOKEN: ${{ secrets.INGEST_TOKEN }}
+          BOARD_URL: ${{ vars.BOARD_URL }}
+      # GitHub switches off scheduled workflows after 60 days without commits in a public
+      # repository. Re-enabling it on every scheduled run keeps the schedule alive.
+      - name: Keep the schedule alive
+        if: github.event_name == 'schedule'
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/ebooks-worker.yml/enable" || true
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  tests:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r ebooks-worker/requirements.txt
+      - run: python -m unittest discover ebooks-worker
