@@ -37,20 +37,19 @@ def board_request(method, path, **kwargs):
     return response.json()
 
 
-def check_account(account, state, already_done):
-    """Everything new for one account: (subjects, files)."""
+def check_account(account, state, already_done, send):
+    """Read everything new for one account; send() is called after each subject."""
     session = ebooks.new_session()
     ebooks.login(session, account["email"], account["password"])
-    subjects, files = [], []
     for subject in ebooks.list_subjects(session):
         if subject["id"] in already_done:  # a course shared by two accounts' programs
             continue
         already_done.add(subject["id"])
         counts = ebooks.section_counts(session, subject["id"])
         before = state["counts"].get(str(subject["id"]), {})
-        subjects.append({**subject, "counts": counts})
+        files = []
         changed = [s for s, n in counts.items() if before.get(str(s)) != n]
-        print(f"- {subject['name']} ({subject['id']}): {counts} changed={changed}")
+        print(f"- {subject['name']} ({subject['id']}): {counts} changed={changed}", flush=True)
         for section in changed:
             for item in ebooks.section_items(session, subject["id"], section):
                 for link in item["links"]:
@@ -59,14 +58,15 @@ def check_account(account, state, already_done):
                         continue
                     state["known"].add(key)  # never read the same file twice in one run
                     files.append(read_file(session, key, link, item, subject["id"], section))
-    return subjects, files
+        send({**subject, "counts": counts}, files)
 
 
 def read_file(session, key, url, item, subject_id, section):
+    print(f"  reading {item['title']!r} ...", flush=True)
     data, content_type = ebooks.download(session, key, url)
     records = extract.extract_records(data, content_type, key + " " + url) if data else []
     kind = extract.classify(item["title"], records)
-    print(f"  + {item['title']!r}: {len(records)} student rows ({kind})")
+    print(f"    {len(records)} student rows ({kind})", flush=True)
     return {
         "key": key,
         "subject_id": subject_id,
@@ -89,24 +89,28 @@ def run(dry_run=False):
     failed, already_done = 0, set()
     for number, account in enumerate(accounts, 1):
         label = f"account {number} (level {account.get('level')}, {account.get('program')})"
-        print(f"== {label}")
+        print(f"== {label}", flush=True)
+
+        def send(subject, files):
+            """Save one subject's new files on the board. Its counts go with the last batch,
+            so if a batch fails, the next run reads that subject again."""
+            if dry_run:
+                print(json.dumps(files, ensure_ascii=False)[:1500])
+                return
+            batches = [files[i:i + BATCH] for i in range(0, len(files), BATCH)] or [[]]
+            for i, batch in enumerate(batches):
+                last = i == len(batches) - 1
+                result = board_request("POST", "/ingest/ebooks/", json={
+                    "level": account.get("level"), "program": account.get("program"),
+                    "subjects": [subject] if last else [], "files": batch,
+                })
+                print(f"   sent {len(batch)} files: {result}", flush=True)
+
         try:
-            subjects, files = check_account(account, state, already_done)
+            check_account(account, state, already_done, send)
         except (ebooks.LoginError, requests.RequestException) as error:
             print(f"!! {label}: {error}")  # never print the email or password
             failed += 1
-            continue
-        if dry_run:
-            print(json.dumps({"subjects": subjects, "files": files}, ensure_ascii=False, indent=1)[:4000])
-            continue
-        payload = {"level": account.get("level"), "program": account.get("program"), "subjects": subjects}
-        # Counts go with the last batch: if an earlier batch fails, the next run tries again.
-        batches = [files[i:i + BATCH] for i in range(0, len(files), BATCH)] or [[]]
-        for i, batch in enumerate(batches):
-            last = i == len(batches) - 1
-            result = board_request("POST", "/ingest/ebooks/",
-                                   json={**payload, "subjects": subjects if last else [], "files": batch})
-            print(f"   sent {len(batch)} files: {result}")
     return 1 if failed == len(accounts) else 0
 
 

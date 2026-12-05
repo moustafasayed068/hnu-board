@@ -107,12 +107,21 @@ def fix_arabic(text):
     return " ".join(w[::-1] if ARABIC.search(w) else w for w in reversed(words))
 
 
+PDF_TIME_LIMIT = 90  # seconds per file; big scanned or odd PDFs are cut short, not hung on
+
+
 def rows_from_pdf(data):
     """Table rows from a PDF. Uses the drawn table grid when there is one, else lines of text."""
+    import time
+
     import pdfplumber
 
+    started = time.monotonic()
     with pdfplumber.open(io.BytesIO(data)) as pdf:
-        for page in pdf.pages[:60]:
+        for number, page in enumerate(pdf.pages[:60], 1):
+            if time.monotonic() - started > PDF_TIME_LIMIT:
+                print(f"    ! stopped after {number - 1} pages (time limit)")
+                return
             tables = page.extract_tables()
             if tables:
                 for table in tables:
