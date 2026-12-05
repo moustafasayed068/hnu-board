@@ -417,6 +417,8 @@ e-books platform (`e-books.hnu.edu.eg`) as PDFs, Excel files and Google Sheets; 
 - **Everything else is unchanged:** the board, posts and imports stay public and account-free.
 - **Privacy:** a student sees only their own rows; the e-books models are superuser-only in the admin;
   Telegram `/backup` excludes them.
+- **No university email:** the owner can allow one exact email per code in `.env`
+  (`MY_BOARD_EXTRA_EMAILS=931230123=friend@gmail.com,...`); the emailed one-time code is still required.
 - **Who uses it:** Admin → Login codes (superuser-only, view only) lists every code request with the
   student's name and whether they logged in, plus codes from levels not covered yet (one row per student,
   no email sent), so the owner knows which level + program to add an account for next.

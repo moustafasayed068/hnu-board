@@ -114,6 +114,13 @@ class MyBoardTests(BoardTestCase):
             self.assertEqual(response.status_code, 200, email)
         self.assertEqual(len(mail.outbox), 0)
 
+    @override_settings(MY_BOARD_EXTRA_EMAILS={CODE: "friend@gmail.com"})
+    def test_owner_can_allow_one_outside_email(self):
+        self.assertRedirects(self.login(email="Friend@Gmail.com"), reverse("board:me_verify"))
+        self.assertEqual(mail.outbox[0].to, ["Friend@Gmail.com"])
+        self.login(code="931230307", email="friend@gmail.com")  # only for that code
+        self.assertEqual(len(mail.outbox), 1)
+
     def test_code_not_in_any_file_gets_the_contact_message(self):
         response = self.login(code="931250999", email="a.b.1250999@cit.hnu.edu.eg")
         self.assertContains(response, "isn't on My Board yet")

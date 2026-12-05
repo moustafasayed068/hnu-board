@@ -160,6 +160,13 @@ MY_BOARD_ENABLED = bool(EMAIL_HOST) or DEBUG
 STUDENT_EMAIL_DOMAIN = os.environ.get('STUDENT_EMAIL_DOMAIN', 'cit.hnu.edu.eg').strip()
 # Where students whose level/program isn't covered yet can reach you, e.g. https://wa.me/2011...
 MY_BOARD_CONTACT_URL = os.environ.get('MY_BOARD_CONTACT_URL', '').strip()
+# Students without a university email, allowed by the owner one by one:
+# MY_BOARD_EXTRA_EMAILS=931230123=friend@gmail.com,931240456=other@yahoo.com
+MY_BOARD_EXTRA_EMAILS = {
+    code.strip(): email.strip().lower()
+    for code, _, email in (pair.partition('=') for pair in os.environ.get('MY_BOARD_EXTRA_EMAILS', '').split(','))
+    if code.strip() and email.strip()
+}
 
 # Optional visitor stats (goatcounter.com, no cookies). Your site code, e.g. "hnuboard". Empty = off.
 GOATCOUNTER_CODE = os.environ.get('GOATCOUNTER_CODE', '').strip()

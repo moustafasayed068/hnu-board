@@ -52,7 +52,10 @@ class VerifyForm(forms.Form):
 
 
 def email_matches(student_code, email):
-    """True if the university address ends in the code's last 7 digits, at our domain."""
+    """True if the university address ends in the code's last 7 digits, at our domain,
+    or if the owner allowed this exact email for this code (MY_BOARD_EXTRA_EMAILS)."""
+    if settings.MY_BOARD_EXTRA_EMAILS.get(student_code) == email.strip().lower():
+        return True
     domain = re.escape(settings.STUDENT_EMAIL_DOMAIN)
     return bool(re.fullmatch(rf"[^@\s]*?{student_code[-7:]}@{domain}", email, re.IGNORECASE))
 
