@@ -75,7 +75,21 @@ def records_from_rows(rows):
             if fingerprint not in seen:
                 seen.add(fingerprint)
                 records.append({"code": code, "cells": cells})
-    return records
+    return best_per_code(records)
+
+
+def best_per_code(records):
+    """One record per student per file: the one with the most filled cells.
+
+    A badly printed PDF can split or blur a row into several near-copies; the fullest copy is
+    the real row. Order of first appearance is kept.
+    """
+    best = {}
+    for record in records:
+        kept = best.get(record["code"])
+        if kept is None or len(record["cells"]) > len(kept["cells"]):
+            best[record["code"]] = record
+    return list(best.values())
 
 
 def rows_from_xlsx(data):
@@ -93,6 +107,13 @@ def rows_from_csv(data):
 
 
 ARABIC = re.compile(r"[\u0600-\u06FF]")
+# Frequent words in names and timetables, used to tell normal from reversed Arabic.
+COMMON_WORDS = {
+    "محمد", "احمد", "أحمد", "محمود", "مصطفى", "ابراهيم", "إبراهيم", "علي", "على", "حسن", "حسين",
+    "سيد", "السيد", "عبد", "عمر", "يوسف", "خالد", "مريم", "فاطمة", "سارة", "منة", "نور", "اسلام",
+    "الله", "عبدالله", "كريم", "ياسر", "طارق", "هشام", "عادل", "اشرف", "جمال", "سعيد", "اسماعيل",
+    "السبت", "الأحد", "الاحد", "الاثنين", "الثلاثاء", "الأربعاء", "الاربعاء", "الخميس",
+}
 
 
 def fix_arabic(text):
@@ -106,13 +127,30 @@ def fix_arabic(text):
     if not ARABIC.search(text):
         return text
     words = text.split()
-    reversed_score = sum(w.endswith("لا") for w in words) - sum(w.startswith("ال") for w in words)
+    reversed_score = (
+        sum(w.endswith("لا") or w[::-1] in COMMON_WORDS for w in words)
+        - sum(w.startswith("ال") or w in COMMON_WORDS for w in words)
+    )
     if reversed_score <= 0:
         return text
     return " ".join(w[::-1] if ARABIC.search(w) else w for w in reversed(words))
 
 
 PDF_TIME_LIMIT = 90  # seconds per file; an odd PDF is cut short instead of hanging the run
+
+
+def group_lines(words, tolerance=3):
+    """Words whose tops are within `tolerance` points of each other form one line."""
+    lines, current, last_top = [], [], None
+    for word in sorted(words, key=lambda w: w["top"]):
+        if last_top is not None and word["top"] - last_top > tolerance:
+            lines.append(current)
+            current = []
+        current.append(word)
+        last_top = word["top"]
+    if current:
+        lines.append(current)
+    return lines
 
 
 def rows_from_pdf(data):
@@ -136,11 +174,10 @@ def rows_from_pdf(data):
                 return
             # keep_blank_chars keeps "Quiz Time" or "02:00 PM" as one cell; cells are split
             # where the gap between letters is wider than a space.
+            # Some PDFs draw each letter several times (fake bold): keep one copy.
+            page = page.dedupe_chars()
             words = page.extract_words(keep_blank_chars=True, x_tolerance=1.5, use_text_flow=False)
-            lines = {}
-            for word in words:
-                lines.setdefault(round(word["top"] / 4), []).append(word)
-            for _, line in sorted(lines.items()):
+            for line in group_lines(words):
                 line.sort(key=lambda w: w["x0"])
                 texts = [fix_arabic(w["text"].strip()) for w in line]
                 if find_code(texts) is None or not header_centers:

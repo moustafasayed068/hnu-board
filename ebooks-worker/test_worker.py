@@ -122,6 +122,15 @@ class ExtractTests(unittest.TestCase):
         self.assertEqual(extract.fix_arabic("الثلاثاء 02:00 PM"), "الثلاثاء 02:00 PM")  # already fine
         self.assertEqual(extract.fix_arabic("Batch 1"), "Batch 1")
 
+    def test_reversed_names_are_fixed(self):
+        self.assertEqual(extract.fix_arabic("دمحم ميهاربا ديعس"), "سعيد ابراهيم محمد")
+        self.assertEqual(extract.fix_arabic("ابراهيم احمد محمد"), "ابراهيم احمد محمد")
+
+    def test_near_copies_of_a_row_keep_the_fullest(self):
+        rows = [["Student Code", "Day", "Room"], ["931230306", "Monday"], ["931230306", "Monday", "C5"]]
+        records = extract.records_from_rows(rows)
+        self.assertEqual(records, [{"code": "931230306", "cells": [["Student Code", "931230306"], ["Day", "Monday"], ["Room", "C5"]]}])
+
     def test_worth_reading(self):
         self.assertTrue(extract.worth_reading("storage:1", "https://x/storage/1/a.PDF"))
         self.assertFalse(extract.worth_reading("storage:1", "https://x/storage/1/slides.pptx"))
