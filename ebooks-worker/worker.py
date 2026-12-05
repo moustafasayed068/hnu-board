@@ -1,12 +1,13 @@
 """Check the HNU e-books platform for new files and send them to the board.
 
-Runs on GitHub Actions every hour (see .github/workflows/ebooks-worker.yml), or by hand:
+Runs on the owner's PC every hour (Windows Task Scheduler, see SETUP.md), because the
+platform does not accept connections from GitHub's servers. By hand:
 
     python ebooks-worker/worker.py            # check and send
     python ebooks-worker/worker.py --dry-run  # check and print, send nothing
     python ebooks-worker/worker.py --file grades.pdf   # test the table reader on one file
 
-Settings come from environment variables (GitHub secrets on Actions):
+Settings come from environment variables, or from ebooks-worker/.env (never committed):
     EBOOKS_ACCOUNTS  JSON list: [{"email": "...", "password": "...", "level": 4, "program": "ds"}]
     BOARD_URL        e.g. https://mosuatafa.pythonanywhere.com
     INGEST_TOKEN     the same secret as INGEST_TOKEN on the board
@@ -78,6 +79,21 @@ def read_file(session, key, url, item, subject_id, section):
     }
 
 
+def load_env_file(path=Path(__file__).with_name(".env")):
+    """Read KEY=VALUE lines from ebooks-worker/.env. Real environment variables win."""
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            value = value[1:-1]
+        os.environ.setdefault(key.strip(), value)
+
+
 def run(dry_run=False):
     accounts = json.loads(os.environ["EBOOKS_ACCOUNTS"])
     if dry_run:
@@ -143,6 +159,7 @@ if __name__ == "__main__":
     parser.add_argument("--dry-run", action="store_true", help="check and print; send nothing")
     parser.add_argument("--file", help="only test the table reader on a local file or a /storage/ link")
     args = parser.parse_args()
+    load_env_file()
     if args.file:
         test_file(args.file)
     else:

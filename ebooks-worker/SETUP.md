@@ -2,7 +2,7 @@
 
 The worker reads the HNU e-books platform (`e-books.hnu.edu.eg`) with students' own logins, finds the
 grade and schedule files, keeps every table row that holds a student code, and sends them to the board.
-Students then see their own rows on **My Board** (`/me/`). It runs on GitHub Actions, free, once an hour.
+Students then see their own rows on **My Board** (`/me/`). It runs on the owner's Windows PC once an hour (Task Scheduler).
 
 ## How a run works
 
@@ -11,25 +11,36 @@ Students then see their own rows on **My Board** (`/me/`). It runs on GitHub Act
 3. Only a section whose count changed is opened. Only new `.pdf`, `.xlsx`, `.csv` files and Google Sheets/Drive links are downloaded.
 4. Rows with a student code (`9xxxxxxxx`) are kept with their column titles and posted to `POST /ingest/ebooks/`.
 
-Schedule (`.github/workflows/ebooks-worker.yml`): every hour 08:17–02:17 Cairo time, plus 05:17. About 20 runs a day,
-around 160 requests a day per account on the platform, and about 600 GitHub minutes a month per account (free and
-unlimited in a public repository; a private repository has 2,000 free minutes a month).
+Schedule: every hour while the PC is on (Windows Task Scheduler). About 8 requests per account per run on the
+platform. GitHub Actions was tried first, but the platform times out connections from GitHub's servers, so the
+workflow only runs the worker tests by hand now.
 
 ## One-time setup
 
 1. **Board (PythonAnywhere):** `INGEST_TOKEN` must be set in `.env` (the WhatsApp bot already uses it). Then:
    `git pull`, `python manage.py migrate`, press **Reload**.
 2. **Email for the login codes:** see "My Board login" below. Without it, My Board says "switched off".
-3. **GitHub → repository → Settings → Secrets and variables → Actions:**
-   - Secret `INGEST_TOKEN`: the same value as on the board.
-   - Secret `EBOOKS_ACCOUNTS`: one JSON line, one entry per account (one account per level + program):
-     ```json
-     [{"email": "student@example.com", "password": "...", "level": 4, "program": "ds"}]
-     ```
-     `level` is 1–4 and `program` the board's slug (`ds`, `mse`, `rse`).
-   - Variable (not secret) `BOARD_URL`: `https://mosuatafa.pythonanywhere.com`
-4. **Actions tab → "e-books worker" → Run workflow.** The log lists every subject, what changed and how many
-   student rows each new file had. The first run reads everything, so it takes longer.
+3. **The worker runs on your Windows PC**, not on GitHub: e-books.hnu.edu.eg does not accept
+   connections from GitHub's servers (connect timeout). In the project folder:
+   ```
+   .venv\Scripts\pip install -r ebooks-worker\requirements.txt
+   ```
+   Create `ebooks-worker\.env` (never committed; `.env` is in `.gitignore`):
+   ```
+   BOARD_URL=https://mosuatafa.pythonanywhere.com
+   INGEST_TOKEN=the same value as on the board
+   EBOOKS_ACCOUNTS=[{"email": "student@example.com", "password": "...", "level": 4, "program": "ds"}]
+   ```
+   One entry per account (one per level + program). `level` is 1–4, `program` the board's slug (`ds`, `mse`, `rse`).
+4. **Try it once:** double-click `ebooks-worker\run-worker.bat`, then open `ebooks-worker\worker.log`.
+   It lists every subject, what changed and how many student rows each new file had. The first run reads
+   everything, so it takes longer.
+5. **Every hour:** open Command Prompt and run (put your real project path):
+   ```
+   schtasks /create /tn "HNU e-books worker" /sc hourly /mo 1 /st 00:17 /tr "\"C:\path\to\hnu-board\ebooks-worker\run-worker.bat\""
+   ```
+   It runs only while the PC is on and you are signed in. To check: Task Scheduler → "HNU e-books worker".
+   To stop: `schtasks /delete /tn "HNU e-books worker" /f`.
 
 ## Timetable and exam dates
 
@@ -50,9 +61,9 @@ Ask one student of that level and program for their platform login, add an entry
 the workflow. A course shared by two programs is read once. Students whose code is in no file yet see a
 message on the login page telling them to contact you (`MY_BOARD_CONTACT_URL`).
 
-Tell students who lend their login: the password is stored only as an encrypted GitHub secret, is used only to
+Tell students who lend their login: the password is stored only in `ebooks-worker\\.env` on the owner's PC, is used only to
 read the platform, and never appears in logs. Best: a password they use nowhere else. If they change it, the
-log shows "wrong email or password" for that account; update the secret.
+log shows "wrong email or password" for that account; update `.env`.
 
 ## My Board login
 
@@ -87,9 +98,9 @@ PowerShell: `$env:EBOOKS_ACCOUNTS='[...]'` before the command.
 | --- | --- |
 | A file was read wrongly | Admin → e-books files → tick **is hidden**. Deleting it makes the worker read it again next run. |
 | A grades file shows under schedules (or the reverse) | Admin → e-books files → change **kind**. |
-| `wrong email or password` | The student changed their password: update `EBOOKS_ACCOUNTS`. |
+| `wrong email or password` | The student changed their password: update `EBOOKS_ACCOUNTS` in `ebooks-worker\\.env`. |
 | `login form not found` | The platform changed its page: `ebooks-worker/ebooks.py` needs updating. |
-| Workflow stopped running | Actions tab → enable it again (the keep-alive step normally prevents this). |
+| Nothing new for a long time | Open `ebooks-worker\\worker.log`; check the task in Task Scheduler. |
 | HTTP errors to the board | Check `BOARD_URL` and that `INGEST_TOKEN` is the same in both places. |
 
 ## Privacy

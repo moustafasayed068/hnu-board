@@ -2,16 +2,15 @@
 # Setup: ebooks-worker/SETUP.md. Times are UTC: Cairo is UTC+2 in winter (UTC+3 in summer).
 name: e-books worker
 
+# No schedule: e-books.hnu.edu.eg does not accept connections from GitHub's servers
+# (connect timeout, Dec 2026), so the worker runs hourly on the owner's PC instead
+# (ebooks-worker/run-worker.bat + Windows Task Scheduler). This stays for the tests job
+# and for a manual try if the platform ever opens up.
 on:
-  schedule:
-    - cron: "17 6-23 * * *"  # every hour, 08:17-01:17 Cairo time
-    - cron: "17 0 * * *"     # 02:17 Cairo: TAs often upload late at night
-    - cron: "17 3 * * *"     # 05:17 Cairo: catch what came in overnight
-  workflow_dispatch: {}      # "Run workflow" button for a check right now
+  workflow_dispatch: {}
 
 permissions:
   contents: read
-  actions: write  # only for the keep-alive step below
 
 concurrency:
   group: ebooks-worker  # never two runs at once
@@ -35,13 +34,6 @@ jobs:
           EBOOKS_ACCOUNTS: ${{ secrets.EBOOKS_ACCOUNTS }}
           INGEST_TOKEN: ${{ secrets.INGEST_TOKEN }}
           BOARD_URL: ${{ vars.BOARD_URL || secrets.BOARD_URL }}
-      # GitHub switches off scheduled workflows after 60 days without commits in a public
-      # repository. Re-enabling it on every scheduled run keeps the schedule alive.
-      - name: Keep the schedule alive
-        if: github.event_name == 'schedule'
-        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/ebooks-worker.yml/enable" || true
-        env:
-          GH_TOKEN: ${{ github.token }}
 
   tests:
     if: github.event_name == 'workflow_dispatch'

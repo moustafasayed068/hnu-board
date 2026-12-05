@@ -305,7 +305,7 @@ Only accounts in `TELEGRAM_ALLOWED_USER_IDS` can use it. Anyone else gets "not a
 
 Students open **My Board** (`/me/`), type their student code and university email, and get a 6-digit code by email. Their page then shows every row about them in the grade and schedule files TAs upload to the e-books platform: quiz times, exam rooms, midterm grades. The email must end in the code's last 7 digits (`Name.Surname.1230306@cit.hnu.edu.eg`), so nobody can open another student's page.
 
-The rows come from `ebooks-worker/`, a Python script that GitHub Actions runs every hour with students' own platform logins (one per level + program). It opens only what changed, reads PDFs, Excel files and Google Sheets, and posts the rows to `/ingest/ebooks/`. Setup, schedule, costs and troubleshooting: [`ebooks-worker/SETUP.md`](ebooks-worker/SETUP.md).
+The rows come from `ebooks-worker/`, a Python script that runs every hour on the owner's PC (Windows Task Scheduler) with students' own platform logins (one per level + program). It opens only what changed, reads PDFs, Excel files and Google Sheets, and posts the rows to `/ingest/ebooks/`. Setup, schedule, costs and troubleshooting: [`ebooks-worker/SETUP.md`](ebooks-worker/SETUP.md).
 
 ---
 

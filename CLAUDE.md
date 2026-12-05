@@ -52,7 +52,8 @@ phone when the PC is off. Guarded by `TELEGRAM_WEBHOOK_SECRET` (URL + header) an
 
 Approved by the owner on 5 Dec 2026 (see `PLAN.md`, "My Board"). It lifts three rules for this feature only:
 - A background worker, `ebooks-worker/` (Python, own `requirements.txt`: `requests`, `pdfplumber`,
-  `openpyxl`), runs on GitHub Actions (`.github/workflows/ebooks-worker.yml`), never on PythonAnywhere.
+  `openpyxl`), runs hourly on the owner's PC (Task Scheduler, `ebooks-worker/run-worker.bat`; GitHub's servers
+  are blocked by the platform), never on PythonAnywhere.
 - Two more token endpoints in `board/ebooks.py`: `GET /ingest/ebooks/state/`, `POST /ingest/ebooks/`
   (same `INGEST_TOKEN`; empty = 404).
 - A student login for `/me/` only (`board/me.py`): code + university email + emailed one-time code, kept in

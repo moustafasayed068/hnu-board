@@ -390,13 +390,14 @@ The WhatsApp bot only runs while the owner's PC is on. To publish from the phone
 Students asked for their own quiz times, exam rooms and grades in one place. TAs already upload them to the
 e-books platform (`e-books.hnu.edu.eg`) as PDFs, Excel files and Google Sheets; the board now reads them.
 
-- **Worker:** `ebooks-worker/` (Python: `requests`, `pdfplumber`, `openpyxl`) on GitHub Actions, every hour
-  08:17–02:17 Cairo time plus 05:17 (`.github/workflows/ebooks-worker.yml`). It logs in with students' own
-  platform accounts (one per level + program, secret `EBOOKS_ACCOUNTS`), opens only sections whose item count
+- **Worker:** `ebooks-worker/` (Python: `requests`, `pdfplumber`, `openpyxl`) on the owner's Windows PC, every
+  hour via Task Scheduler (`ebooks-worker/run-worker.bat`). It logs in with students' own
+  platform accounts (one per level + program, `EBOOKS_ACCOUNTS` in `ebooks-worker/.env`), opens only sections whose item count
   changed, downloads only new tables and keeps every row holding a student code with its column titles.
   Setup: `ebooks-worker/SETUP.md`.
 - **Why outside PythonAnywhere:** free accounts can only reach an allowlist of sites and run one scheduled task
-  a day. GitHub Actions is free for public repositories; the board stays the only website and keeps its domain.
+  a day. GitHub Actions was tried, but e-books.hnu.edu.eg times out connections from GitHub's servers (Dec 2026),
+  so it runs on the owner's PC; the board stays the only website and keeps its domain.
 - **Endpoints:** `GET /ingest/ebooks/state/` and `POST /ingest/ebooks/` (`board/ebooks.py`), same `INGEST_TOKEN`
   as the WhatsApp import (empty = 404). Files are deduplicated by `EbookFile.key` (`storage:<id>`,
   `gsheet:<id>`, `gdrive:<id>`).

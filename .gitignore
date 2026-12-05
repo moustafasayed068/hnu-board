@@ -9,3 +9,4 @@ whatsapp-bot/auth/
 whatsapp-bot/state.json
 whatsapp-bot/history.jsonl
 whatsapp-bot/cohere-usage.json
+ebooks-worker/worker.log
