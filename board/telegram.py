@@ -295,7 +295,9 @@ def status():
 def send_backup(chat_id):
     """Send a dumpdata backup (same as PLAN.md "Backups") to the chat as a file."""
     out = io.StringIO()
-    call_command("dumpdata", "board", "auth.user", "auth.group", indent=2, stdout=out)
+    # My Board data (grades) is left out: after a restore the worker reads every file again.
+    call_command("dumpdata", "board", "auth.user", "auth.group", indent=2, stdout=out,
+                 exclude=["board.EbookSubject", "board.EbookFile", "board.StudentRecord", "board.LoginCode"])
     name = f"backup-{timezone.localdate():%Y-%m-%d}.json"
     boundary = uuid.uuid4().hex
     body = b"".join([

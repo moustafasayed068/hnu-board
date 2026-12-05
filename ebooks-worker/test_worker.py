@@ -1,0 +1,126 @@
+"""Tests for the worker's HTML and table readers. Run: python -m unittest discover ebooks-worker"""
+import io
+import unittest
+
+import ebooks
+import extract
+
+SUBJECTS_PAGE = """
+<div class="card"><div class="box"><div class="content"><section class="tr1"><h3>تعزيز التعلم</h3></section>
+<a href="https://e-books.hnu.edu.eg/dashboard/subject/67451/subject_material"> محتويات المادة </a></div></div></div>
+<div class="card"><div class="box"><div class="content"><section class="tr1"><h3>Data &amp; Wrangling</h3></section>
+<a href="https://e-books.hnu.edu.eg/dashboard/subject/67452/subject_material"> محتويات المادة </a></div></div></div>
+"""
+
+SUBJECT_PAGE = """
+<div class="home__conatiner__body"> <h2> عدد الكتب التفاعلية 1 </h2> </div>
+<a href="https://e-books.hnu.edu.eg/dashboard/subject/67451/subject_material/1"> معرفة المزيد </a>
+<div class="home__conatiner__body"> <h2> عدد العروض التقديمية 29 </h2> </div>
+<a href="https://e-books.hnu.edu.eg/dashboard/subject/67451/subject_material/5"> معرفة المزيد </a>
+<div class="home__conatiner__body"> <h2> عدد الاسئلة الطلابية 0 </h2> </div>
+<a href="https://e-books.hnu.edu.eg/dashboard/subject/67451/question"> معرفة المزيد </a>
+"""
+
+SECTION_PAGE = """
+<div class="card"> <div class="box"> <div class="content"> <h3>Midterm Grades</h3> <hr> <p></p>
+<div> <a href="https://e-books.hnu.edu.eg/storage/37219/Midterm-Grades.pdf" target="_blank">المرفق</a></div>
+</div></div><div wire:ignore.self class="modal fade"><a href="https://evil.example/delete">x</a></div></div>
+<div class="card"> <div class="box"> <div class="content"> <h3>DQN Task</h3> <hr>
+<p>Submit here https://forms.gle/abc and sheet https://docs.google.com/spreadsheets/d/1dMobl1gJLUy2kJCLDQnFLO9cbM5gbq_xE/edit</p>
+</div></div></div>
+"""
+
+
+class FakeResponse:
+    def __init__(self, text):
+        self.text = text
+
+
+class HtmlTests(unittest.TestCase):
+    def setUp(self):
+        self.pages = {}
+        self.original_get = ebooks.get
+        ebooks.get = lambda session, url: FakeResponse(self.pages[url])
+
+    def tearDown(self):
+        ebooks.get = self.original_get
+
+    def test_subjects(self):
+        self.pages[f"{ebooks.BASE}/dashboard/subject"] = SUBJECTS_PAGE
+        self.assertEqual(ebooks.list_subjects(None), [
+            {"id": 67451, "name": "تعزيز التعلم"}, {"id": 67452, "name": "Data & Wrangling"}])
+
+    def test_counts_ignore_the_questions_card(self):
+        self.pages[f"{ebooks.BASE}/dashboard/subject/67451/subject_material"] = SUBJECT_PAGE
+        self.assertEqual(ebooks.section_counts(None, 67451), {1: 1, 5: 29})
+
+    def test_section_items_skip_the_delete_dialog(self):
+        self.pages[f"{ebooks.BASE}/dashboard/subject/67451/subject_material/5"] = SECTION_PAGE
+        items = ebooks.section_items(None, 67451, 5)
+        self.assertEqual([i["title"] for i in items], ["Midterm Grades", "DQN Task"])
+        self.assertEqual(items[0]["links"], ["https://e-books.hnu.edu.eg/storage/37219/Midterm-Grades.pdf"])
+        self.assertIn("https://forms.gle/abc", items[1]["links"])
+
+    def test_file_keys(self):
+        self.assertEqual(ebooks.file_key("https://e-books.hnu.edu.eg/storage/37219/Midterm-Grades.pdf"), "storage:37219")
+        self.assertEqual(ebooks.file_key("https://docs.google.com/spreadsheets/d/1dMobl1gJLUy2kJCLDQnFLO9cbM5gbq_xE/edit"),
+                         "gsheet:1dMobl1gJLUy2kJCLDQnFLO9cbM5gbq_xE")
+        self.assertIsNone(ebooks.file_key("https://forms.gle/abc"))
+        self.assertIsNone(ebooks.file_key("https://us05web.zoom.us/j/1"))
+
+
+class ExtractTests(unittest.TestCase):
+    def test_header_and_rows(self):
+        rows = [
+            ["DSC 404"],
+            ["#", "Student Code", "Student Name", "Midterm (30)"],
+            [1, 931230003.0, "Ahmed", 20],
+            [2, "931230306", "Mostafa", 24],
+            ["Page 1 of 2"],
+        ]
+        records = extract.records_from_rows(rows)
+        self.assertEqual([r["code"] for r in records], ["931230003", "931230306"])
+        self.assertIn(["Midterm (30)", "24"], records[1]["cells"])
+        self.assertIn(["Student Code", "931230306"], records[1]["cells"])
+
+    def test_header_repeated_per_page(self):
+        rows = [["ID", "Score[20]"], ["931250658", "15.33"], ["ID", "Score[20]"], ["931230306", "17.33"]]
+        self.assertEqual(extract.records_from_rows(rows)[1]["cells"], [["ID", "931230306"], ["Score[20]", "17.33"]])
+
+    def test_xlsx(self):
+        from openpyxl import Workbook
+        book = Workbook()
+        book.active.append(["Student Code", "Group", "Section", "Time", "Lab"])
+        book.active.append([931230306, 2, 2, "02:00 PM", "B5"])
+        buffer = io.BytesIO()
+        book.save(buffer)
+        records = extract.extract_records(buffer.getvalue(), "", "x.xlsx")
+        self.assertEqual(records[0]["code"], "931230306")
+        self.assertEqual(extract.classify("Quiz 2 Schedule", records), "schedule")
+
+    def test_classify(self):
+        grade = [{"code": "1", "cells": [["ID", "1"], ["Score[20]", "17"]]}]
+        times = [{"code": "1", "cells": [["Day", "Tue"], ["Date", "19/12/2026"]]}]
+        self.assertEqual(extract.classify("Midterm Grades", grade), "grades")
+        self.assertEqual(extract.classify("درجات الميدترم", []), "grades")
+        self.assertEqual(extract.classify("Exam timetable", grade), "schedule")
+        self.assertEqual(extract.classify("file", times), "schedule")
+        self.assertEqual(extract.classify("Team registration", []), "list")
+
+    def test_unknown_or_broken_files_give_nothing(self):
+        self.assertEqual(extract.extract_records(b"not a pdf", "", "x.pptx"), [])
+        self.assertEqual(extract.extract_records(b"%PDF-broken", "", "x.pdf"), [])
+
+    def test_reversed_arabic_from_pdfs_is_fixed(self):
+        self.assertEqual(extract.fix_arabic("الثلاثاء"[::-1]), "الثلاثاء")
+        self.assertEqual(extract.fix_arabic("الثلاثاء 02:00 PM"), "الثلاثاء 02:00 PM")  # already fine
+        self.assertEqual(extract.fix_arabic("Batch 1"), "Batch 1")
+
+    def test_worth_reading(self):
+        self.assertTrue(extract.worth_reading("storage:1", "https://x/storage/1/a.PDF"))
+        self.assertFalse(extract.worth_reading("storage:1", "https://x/storage/1/slides.pptx"))
+        self.assertTrue(extract.worth_reading("gsheet:abc", "https://docs.google.com/..."))
+
+
+if __name__ == "__main__":
+    unittest.main()

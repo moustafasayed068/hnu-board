@@ -1,0 +1,21 @@
+{% extends "board/base.html" %}
+
+{% block title %}Enter your code | HNU Board{% endblock %}
+
+{% block content %}
+<section class="me-box">
+  <h1>Check your email</h1>
+  <p class="me-lead">We sent a 6-digit code to <strong>{{ email }}</strong>. It works for 10 minutes. Not there? Look in Junk/Spam.</p>
+  <form method="post" class="me-form" novalidate>
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <p>
+      <label for="{{ form.code.id_for_label }}">6-digit code</label>
+      <input type="text" name="code" id="{{ form.code.id_for_label }}" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus>
+      {{ form.code.errors }}
+    </p>
+    <button type="submit" class="button button--primary">Open My Board</button>
+  </form>
+  <p class="hint"><a href="{% url 'board:me_login' %}">Send a new code</a></p>
+</section>
+{% endblock %}
