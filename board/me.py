@@ -88,10 +88,12 @@ def me_login(request):
         code, email = form.cleaned_data["student_code"], form.cleaned_data["email"].strip()
         if not StudentRecord.objects.filter(student_code=code).exists():
             # Their level/program has no account feeding the worker yet: say so, send nothing.
+            # The owner sees these tries in the admin, to know which levels to add.
+            LoginCode.objects.get_or_create(student_code=code, email=email, covered=False)
             context["not_covered"] = True
             return render(request, "board/me_login.html", context)
         hour_ago = timezone.now() - timedelta(hours=1)
-        if LoginCode.objects.filter(student_code=code, created_at__gte=hour_ago).count() >= MAX_CODES_PER_HOUR:
+        if LoginCode.objects.filter(student_code=code, covered=True, created_at__gte=hour_ago).count() >= MAX_CODES_PER_HOUR:
             form.add_error(None, "Too many codes sent in the last hour. Try again later.")
             return render(request, "board/me_login.html", context)
 
@@ -118,7 +120,7 @@ def me_login(request):
 
 @require_http_methods(["GET", "POST"])
 def me_verify(request):
-    pending = LoginCode.objects.filter(pk=request.session.get(PENDING_KEY), used=False).first()
+    pending = LoginCode.objects.filter(pk=request.session.get(PENDING_KEY), covered=True, used=False).first()
     if pending is None:
         return redirect("board:me_login")
     form = VerifyForm(request.POST or None)

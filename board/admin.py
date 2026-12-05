@@ -1,6 +1,11 @@
+import re
+
 from django.contrib import admin
 
-from .models import AcademicYear, Course, EbookFile, EbookSubject, Post, Program, SiteNotice
+from .models import (
+    AcademicYear, Course, EbookFile, EbookSubject, LoginCode, Post, Program, SiteNotice, StudentRecord,
+)
+from .my_board import unreverse
 
 
 @admin.register(AcademicYear)
@@ -96,3 +101,33 @@ class EbookFileAdmin(SuperuserOnlyAdmin):
     @admin.display(description="student rows")
     def row_count(self, obj):
         return obj.records.count()
+
+
+@admin.register(LoginCode)
+class LoginCodeAdmin(SuperuserOnlyAdmin):
+    """Who used My Board: every code request, whether they logged in, and codes from levels not covered yet."""
+
+    list_display = ["student_code", "student_name", "email", "status", "attempts", "created_at"]
+    list_filter = ["used", "covered", "created_at"]
+    search_fields = ["student_code", "email"]
+    date_hierarchy = "created_at"
+    fields = ["student_code", "email", "covered", "used", "attempts", "created_at"]
+    readonly_fields = fields
+
+    def has_change_permission(self, request, obj=None):
+        return False  # a log: view only
+
+    @admin.display(description="name")
+    def student_name(self, obj):
+        """The name column of any file that holds this code (empty for codes not covered)."""
+        for record in StudentRecord.objects.filter(student_code=obj.student_code)[:5]:
+            for header, value in record.cells:
+                if re.search(r"name|اسم|الاسم", header, re.I) and str(value).strip():
+                    return unreverse(str(value).strip())
+        return ""
+
+    def changelist_view(self, request, extra_context=None):
+        students = LoginCode.objects.filter(used=True).values("student_code").distinct().count()
+        waiting = LoginCode.objects.filter(covered=False).values("student_code").distinct().count()
+        title = f"My Board logins: {students} students logged in, {waiting} from levels not covered yet"
+        return super().changelist_view(request, {"title": title, **(extra_context or {})})

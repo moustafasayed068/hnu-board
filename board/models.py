@@ -314,7 +314,10 @@ class LoginCode(models.Model):
 
     student_code = models.CharField(max_length=9, db_index=True)
     email = models.EmailField()
-    code_hash = models.CharField(max_length=64)
+    code_hash = models.CharField(max_length=64, blank=True)
+    covered = models.BooleanField(
+        default=True, help_text="False: no file holds this code yet, so no email was sent (level not covered)."
+    )
     attempts = models.PositiveSmallIntegerField(default=0)
     used = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -324,6 +327,12 @@ class LoginCode(models.Model):
 
     def __str__(self):
         return f"{self.student_code} at {self.created_at:%Y-%m-%d %H:%M}"
+
+    @property
+    def status(self):
+        if not self.covered:
+            return "not covered"
+        return "logged in" if self.used else "code sent"
 
 
 class ClassSlot(models.Model):

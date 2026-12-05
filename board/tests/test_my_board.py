@@ -163,6 +163,25 @@ class MyBoardTests(BoardTestCase):
     def test_ta_cannot_see_student_data_in_admin(self):
         self.client.force_login(self.ta)
         self.assertEqual(self.client.get("/manage/board/ebookfile/").status_code, 403)
+        self.assertEqual(self.client.get("/manage/board/logincode/").status_code, 403)
+
+    def test_owner_sees_who_logged_in_and_uncovered_tries(self):
+        from django.contrib.auth.models import User
+
+        StudentRecord.objects.create(file=EbookFile.objects.first(), student_code=CODE,
+                                     cells=[["Student Name", "Mostafa Ammar"], ["ID", CODE]])
+        self.login()
+        self.client.post(reverse("board:me_verify"), {"code": self.emailed_code()})
+        self.client.post(reverse("board:me_logout"))
+        self.login(code="931250999", email="a.b.1250999@cit.hnu.edu.eg")
+        self.login(code="931250999", email="a.b.1250999@cit.hnu.edu.eg")
+        self.assertEqual(LoginCode.objects.filter(covered=False).count(), 1)  # one row per student
+
+        self.client.force_login(User.objects.create_superuser("boss", password="pw"))
+        page = self.client.get("/manage/board/logincode/")
+        self.assertContains(page, "1 students logged in, 1 from levels not covered yet")
+        self.assertContains(page, "Mostafa Ammar")
+        self.assertContains(page, "not covered")
 
 
 @override_settings(MY_BOARD_ENABLED=True)

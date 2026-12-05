@@ -417,6 +417,9 @@ e-books platform (`e-books.hnu.edu.eg`) as PDFs, Excel files and Google Sheets; 
 - **Everything else is unchanged:** the board, posts and imports stay public and account-free.
 - **Privacy:** a student sees only their own rows; the e-books models are superuser-only in the admin;
   Telegram `/backup` excludes them.
+- **Who uses it:** Admin → Login codes (superuser-only, view only) lists every code request with the
+  student's name and whether they logged in, plus codes from levels not covered yet (one row per student,
+  no email sent), so the owner knows which level + program to add an account for next.
 - **Tests:** `board/tests/test_my_board.py`, `ebooks-worker/test_worker.py`.
 
 ## Optional later improvements (not MVP)
