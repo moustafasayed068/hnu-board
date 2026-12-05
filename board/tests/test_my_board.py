@@ -299,3 +299,17 @@ def date_after(today, month, day):
         candidate = date(year, month, day)
         if abs((candidate - today).days) < 200:
             return candidate
+
+
+class ClassStatsTests(BoardTestCase):
+    def test_rank_and_average_without_other_scores(self):
+        from board.my_board import class_stats
+        subject = EbookSubject.objects.create(subject_id=9, name="RL")
+        file = EbookFile.objects.create(key="storage:30", subject=subject, section=5, title="Midterm Grades",
+                                        url="https://e-books.hnu.edu.eg/storage/30/g.pdf", kind="grades")
+        for i, score in enumerate([10, 12, 14, 16, 18, 20]):
+            StudentRecord.objects.create(file=file, student_code=f"93123000{i}", cells=[["Score[20]", str(score)]])
+        record = StudentRecord.objects.get(student_code="931230004")  # 18
+        stats = class_stats(record, {"label": "Score[20]", "score": "18", "out_of": "20"})
+        self.assertEqual((stats["rank"], stats["count"], stats["average"], stats["top_percent"]), (2, 6, 15.0, 33))
+        self.assertTrue(stats["above_average"])

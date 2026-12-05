@@ -288,3 +288,8 @@ main:has(.mb-head) { max-width: 60rem; }
 .mb-row__when { margin-bottom: 0.35rem; font-size: 0.88rem; color: #7a5300; }
 .mb-row__when small { color: var(--muted); font-size: 0.75rem; }
 .mb-item--notice { border-left-color: var(--blue); }
+.mb-bar { position: relative; display: block; height: 6px; background: var(--line); border-radius: 99px; margin: 0.35rem 0 0.3rem; }
+.mb-bar__me { position: absolute; left: 0; top: 0; bottom: 0; background: var(--navy); border-radius: 99px; }
+.mb-bar__avg { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--orange); z-index: 1; }
+.mb-grade__stats { display: block; font-size: 0.74rem; color: var(--muted); margin-bottom: 0.2rem; }
+.mb-grade__stats b.is-up { color: #3e6b1f; } .mb-grade__stats b.is-down { color: var(--orange); }

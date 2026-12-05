@@ -94,6 +94,13 @@
       <span class="mb-grade__subject" dir="auto">{{ record.file.subject.name }}</span>
       {% if record.grade %}
       <span class="mb-grade__score">{{ record.grade.score }}{% if record.grade.out_of %}<small> / {{ record.grade.out_of }}</small>{% endif %}</span>
+      {% if record.stats %}
+      <span class="mb-bar" aria-hidden="true"><i class="mb-bar__avg" style="left: {{ record.stats.average_pos }}%"></i><i class="mb-bar__me" style="width: {{ record.stats.mine_pos }}%"></i></span>
+      <span class="mb-grade__stats">
+        <b class="{% if record.stats.above_average %}is-up{% else %}is-down{% endif %}">Top {{ record.stats.top_percent }}%</b>
+        · #{{ record.stats.rank }} of {{ record.stats.count }} · class avg {{ record.stats.average }}
+      </span>
+      {% endif %}
       {% else %}
       <span class="mb-grade__raw" dir="auto">{% for h, v in record.cells_shown %}{{ h }}: {{ v }}{% if not forloop.last %} · {% endif %}{% endfor %}</span>
       {% endif %}

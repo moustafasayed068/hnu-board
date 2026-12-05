@@ -392,6 +392,36 @@ def grade_of(record):
     return None
 
 
+def class_stats(record, grade):
+    """How the student's score compares with everyone in the same file: average, rank, top %.
+
+    Only totals are shown, never another student's score.
+    """
+    if not grade:
+        return None
+    scores = []
+    for cells in StudentRecord.objects.filter(file_id=record.file_id).values_list("cells", flat=True):
+        for header, value in cells:
+            if header == grade["label"] and NUMBER.match(value.strip()):
+                scores.append(float(value))
+                break
+    if len(scores) < 5:
+        return None
+    mine = float(grade["score"])
+    higher = sum(score > mine for score in scores)
+    out_of = float(grade["out_of"]) if grade["out_of"] else max(scores)
+    average = sum(scores) / len(scores)
+    return {
+        "average": round(average, 1),
+        "count": len(scores),
+        "rank": higher + 1,
+        "top_percent": max(1, round(100 * (higher + 1) / len(scores))),
+        "above_average": mine >= average,
+        "mine_pos": min(100, round(100 * mine / out_of)) if out_of else 0,
+        "average_pos": min(100, round(100 * average / out_of)) if out_of else 0,
+    }
+
+
 # ---------- the whole page ----------
 
 def build_page(code):
@@ -406,6 +436,7 @@ def build_page(code):
         kind = record.file.kind
         if kind == EbookFile.Kind.GRADES:
             record.grade = grade_of(record)
+            record.stats = class_stats(record, record.grade)
             grades.append(record)
         elif kind == EbookFile.Kind.SCHEDULE:
             schedules.append(record)
