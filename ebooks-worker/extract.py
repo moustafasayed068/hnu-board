@@ -107,33 +107,48 @@ def fix_arabic(text):
     return " ".join(w[::-1] if ARABIC.search(w) else w for w in reversed(words))
 
 
-PDF_TIME_LIMIT = 90  # seconds per file; big scanned or odd PDFs are cut short, not hung on
+PDF_TIME_LIMIT = 90  # seconds per file; an odd PDF is cut short instead of hanging the run
 
 
 def rows_from_pdf(data):
-    """Table rows from a PDF. Uses the drawn table grid when there is one, else lines of text."""
+    """Table rows from a PDF, read from word positions (fast even for 2 MB timetables).
+
+    pdfplumber's extract_tables() can take minutes on a big Excel printout, so each page is
+    read as words instead: words on the same line form a row, and in a row with a student
+    code each word goes under the header column nearest to it. Empty cells then stay empty
+    instead of shifting the next values one column left.
+    """
     import time
 
     import pdfplumber
 
     started = time.monotonic()
+    header_centers = []
     with pdfplumber.open(io.BytesIO(data)) as pdf:
         for number, page in enumerate(pdf.pages[:60], 1):
             if time.monotonic() - started > PDF_TIME_LIMIT:
                 print(f"    ! stopped after {number - 1} pages (time limit)")
                 return
-            tables = page.extract_tables()
-            if tables:
-                for table in tables:
-                    for row in table:
-                        yield [fix_arabic(c) if c else c for c in row]
-                continue
-            # No ruled table: group words into lines by their vertical position.
+            # keep_blank_chars keeps "Quiz Time" or "02:00 PM" as one cell; cells are split
+            # where the gap between letters is wider than a space.
+            words = page.extract_words(keep_blank_chars=True, x_tolerance=1.5, use_text_flow=False)
             lines = {}
-            for word in page.extract_words(keep_blank_chars=False, use_text_flow=False):
-                lines.setdefault(round(word["top"] / 3), []).append(word)
-            for _, words in sorted(lines.items()):
-                yield [fix_arabic(w["text"]) for w in sorted(words, key=lambda w: w["x0"])]
+            for word in words:
+                lines.setdefault(round(word["top"] / 4), []).append(word)
+            for _, line in sorted(lines.items()):
+                line.sort(key=lambda w: w["x0"])
+                texts = [fix_arabic(w["text"].strip()) for w in line]
+                if find_code(texts) is None or not header_centers:
+                    if is_header(texts):
+                        header_centers = [(w["x0"] + w["x1"]) / 2 for w in line]
+                    yield texts
+                    continue
+                row = [""] * len(header_centers)
+                for word, text in zip(line, texts):
+                    center = (word["x0"] + word["x1"]) / 2
+                    column = min(range(len(header_centers)), key=lambda i: abs(header_centers[i] - center))
+                    row[column] = f"{row[column]} {text}".strip()
+                yield row
 
 
 def file_type(data, content_type, name):
