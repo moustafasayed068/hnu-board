@@ -22,20 +22,15 @@
   <h2>This week</h2>
   <div class="mb-grid-wrap">
     <table class="mb-grid">
-      <thead><tr><th></th>{% for day in grid.days %}<th{% if day.today %} class="is-today"{% endif %}>{{ day.label }}</th>{% endfor %}</tr></thead>
+      <thead><tr><th></th>{% for day in grid.days %}<th class="{% if day.today %}is-today{% elif day.past %}is-past{% endif %}">{{ day.date|date:"D" }} <span>{{ day.date|date:"j" }}</span></th>{% endfor %}</tr></thead>
       <tbody>
       {% for row in grid.rows %}
-        <tr>
+        <tr{% if row.is_due %} class="mb-due-row"{% endif %}>
           <th scope="row">{{ row.label }}</th>
           {% for cell in row.cells %}
-          <td{% if cell.today %} class="is-today"{% endif %}>
-            {% for slot in cell.slots %}
-            <div class="mb-slot {% if slot.is_lecture %}mb-slot--lecture{% else %}mb-slot--section{% endif %}">
-              <strong dir="auto">{{ slot.course_name }}</strong>
-              <span>{% if slot.is_lecture %}Lecture{% else %}Section{% endif %} · {{ slot.room }}</span>
-              <span dir="auto">{{ slot.teacher }}</span>
-            </div>
-            {% endfor %}
+          <td class="{% if cell.today %}is-today{% endif %}">
+            {% for event in cell.events %}{% include "board/_me_event.html" %}{% endfor %}
+            {% for slot in cell.slots %}{% include "board/_me_class.html" %}{% endfor %}
           </td>
           {% endfor %}
         </tr>
@@ -45,18 +40,15 @@
   </div>
   <div class="mb-days">
     {% for day in grid.by_day %}
-    <div class="mb-day{% if day.today %} is-today{% endif %}">
-      <h3>{{ day.label }}{% if day.today %} · Today{% endif %}</h3>
-      {% for slot in day.slots %}
-      <div class="mb-slot {% if slot.is_lecture %}mb-slot--lecture{% else %}mb-slot--section{% endif %}">
-        <strong dir="auto">{{ slot.starts|time:"g" }}–{{ slot.ends|time:"g" }} · {{ slot.course_name }}</strong>
-        <span>{% if slot.is_lecture %}Lecture{% else %}Section{% endif %} · {{ slot.room }} · <span dir="auto">{{ slot.teacher }}</span></span>
-      </div>
+    <div class="mb-day{% if day.today %} is-today{% elif day.past %} is-past{% endif %}">
+      <h3>{% if day.today %}Today · {% endif %}{{ day.date|date:"l j M" }}</h3>
+      {% for item in day.items %}
+        {% if item.event %}{% include "board/_me_event.html" with event=item.event %}{% else %}{% include "board/_me_class.html" with slot=item.slot show_time=True %}{% endif %}
       {% empty %}<p class="hint">Free day</p>{% endfor %}
     </div>
     {% endfor %}
   </div>
-  <p class="hint">From the faculty timetable for your group and section. Room changes announced on the board aren't shown here.</p>
+  <p class="hint mb-legend"><span><i class="mb-key mb-key--lecture"></i>Lecture</span><span><i class="mb-key mb-key--section"></i>Section</span><span><i class="mb-key mb-key--quiz"></i>Quiz</span><span><i class="mb-key mb-key--exam"></i>Exam</span><span><i class="mb-key mb-key--deadline"></i>Deadline or notice from the board</span></p>
 </section>
 {% endif %}
 

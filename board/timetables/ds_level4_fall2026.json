@@ -2,6 +2,14 @@
   "level": 4,
   "program": "ds",
   "source": "Faculty timetable, Fall 2026/2027, Level 4 Data Science, groups 1-3 (typed in from the PDF)",
+  "short_names": {
+    "DSC 401": "Hadoop & Spark",
+    "DSC 402": "Info Modelling",
+    "DSC 404": "KBM",
+    "DSC 411": "Reinforcement Learning",
+    "DSC 412": "Data Wrangling",
+    "GEN 317": "Problem Solving"
+  },
   "slots": [
     {"group": 1, "day": "sun", "time": "10-12", "course": "DSC 404", "kind": "lecture", "who": "د. مي الدفراوي", "room": "A5"},
     {"group": 1, "day": "sun", "time": "12-2", "course": "DSC 402", "kind": "lecture", "who": "د. أحمد بدوي", "room": "Lab 6"},
@@ -23,7 +31,6 @@
     {"group": 1, "day": "thu", "time": "8-10", "course": "DSC 411", "kind": "lecture", "who": "د. غادة ضاحي", "room": "A5"},
     {"group": 1, "day": "thu", "time": "10-12", "course": "DSC 412", "kind": "lecture", "who": "د. هيثم غلاب", "room": "Lab 8"},
     {"group": 1, "day": "thu", "time": "12-2", "course": "GEN 317", "kind": "lecture", "who": "د. آية هشام", "room": "B2"},
-
     {"group": 2, "day": "sun", "time": "8-10", "course": "DSC 404", "kind": "lecture", "who": "د. مي الدفراوي", "room": "A5"},
     {"group": 2, "day": "sun", "time": "10-12", "course": "DSC 402", "kind": "lecture", "who": "د. أحمد بدوي", "room": "Lab 6"},
     {"group": 2, "day": "mon", "time": "8-10", "course": "DSC 402", "section": 2, "who": "م. أحمد محمد", "room": "B3"},
@@ -43,7 +50,6 @@
     {"group": 2, "day": "wed", "time": "4-6", "course": "DSC 412", "section": 3, "who": "م. أحمد نور", "room": "B5"},
     {"group": 2, "day": "thu", "time": "10-12", "course": "DSC 411", "kind": "lecture", "who": "د. غادة ضاحي", "room": "A5"},
     {"group": 2, "day": "thu", "time": "12-2", "course": "DSC 412", "kind": "lecture", "who": "د. هيثم غلاب", "room": "Lab 8"},
-
     {"group": 3, "day": "sun", "time": "8-10", "course": "DSC 411", "section": 1, "who": "م. إيمان", "room": "B3"},
     {"group": 3, "day": "sun", "time": "2-4", "course": "DSC 402", "kind": "lecture", "who": "د. أحمد بدوي", "room": "Lab 6"},
     {"group": 3, "day": "mon", "time": "8-10", "course": "DSC 404", "kind": "lecture", "who": "د. مي الدفراوي", "room": "مدرج 3"},

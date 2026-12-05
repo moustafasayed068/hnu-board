@@ -124,38 +124,86 @@ def course_names():
     return dict(Course.objects.values_list("code", "name"))
 
 
-def weekly_grid(profile):
-    """Rows of time slots x columns of days, with the student's lectures and sections."""
-    if not (profile["level"] and profile["program"] and profile["group"]):
-        return None
-    slots = list(ClassSlot.objects.filter(
-        level=profile["level"], program=profile["program"], group=profile["group"]
-    ))
-    mine = [s for s in slots if s.section is None or s.section == profile["section"]]
-    if not mine:
-        return None
+def short_names(profile):
+    """Course code -> short label from the loaded timetable, falling back to the course name."""
     names = course_names()
-    days = sorted({s.day for s in mine} | {ClassSlot.Day.SUN, ClassSlot.Day.MON, ClassSlot.Day.TUE,
-                                            ClassSlot.Day.WED, ClassSlot.Day.THU})
-    times = sorted({(s.starts, s.ends) for s in mine})
-    today = (timezone.localdate().weekday() + 2) % 7  # Python Monday=0 -> our Saturday=0
+    if profile["level"] and profile["program"]:
+        names.update({code: label for code, label in ClassSlot.objects.filter(
+            level=profile["level"], program=profile["program"]).exclude(label="")
+            .values_list("course_code", "label")})
+    return names
+
+
+def week_start(today):
+    """The Saturday that starts the teaching week shown. On Friday, the next week is shown."""
+    since_saturday = (today.weekday() + 2) % 7  # Python Monday=0 -> Saturday=0
+    if since_saturday == 6:  # Friday: the week is over
+        return today + timedelta(days=1)
+    return today - timedelta(days=since_saturday)
+
+
+def weekly_grid(profile, events):
+    """This week as rows of class times x columns of dated days.
+
+    Lectures and sections come from the timetable (repeating every week); quizzes, exams and
+    deadlines of this week are placed in the row of their time, or in the "Due" row on top
+    when they have no time or fall outside class hours.
+    """
+    today = timezone.localdate()
+    start = week_start(today)
+    dates = [start + timedelta(days=i) for i in range(6)]  # Saturday..Thursday
+    names = short_names(profile)
+
+    slots = []
+    if profile["level"] and profile["program"] and profile["group"]:
+        slots = [s for s in ClassSlot.objects.filter(
+            level=profile["level"], program=profile["program"], group=profile["group"])
+            if s.section is None or s.section == profile["section"]]
+    for slot in slots:
+        slot.course_name = slot.label or names.get(slot.course_code, slot.course_code)
+
+    week_events = [e for e in events if start <= timezone.localtime(e["when"]).date() <= dates[-1]]
+    if not slots and not week_events:
+        return None
+
+    times = sorted({(s.starts, s.ends) for s in slots})
+    in_rows = {}
+    for event in week_events:
+        local = timezone.localtime(event["when"])
+        row = next((t for t in times if not event["all_day"] and t[0] <= local.time() < t[1]), None)
+        in_rows.setdefault((row, local.date()), []).append(event)
+
+    shown = [d for d in dates if d.weekday() != 5 or any(e for (r, day), e in in_rows.items() if day == d)
+             or any(s.day == 0 for s in slots)]  # Saturday only when something is on it
+
+    def day_number(d):
+        return (d.weekday() + 2) % 7
+
     rows = []
+    due = [{"date": d, "events": in_rows.get((None, d), []), "slots": [], "today": d == today} for d in shown]
+    if any(cell["events"] for cell in due):
+        rows.append({"label": "Due", "cells": due, "is_due": True})
     for starts, ends in times:
         cells = []
-        for day in days:
-            here = [s for s in mine if s.day == day and s.starts == starts]
-            for slot in here:
-                slot.course_name = names.get(slot.course_code, slot.course_code)
-            cells.append({"slots": here, "today": day == today})
+        for d in shown:
+            cells.append({
+                "date": d, "today": d == today,
+                "slots": [s for s in slots if s.day == day_number(d) and s.starts == starts],
+                "events": in_rows.get(((starts, ends), d), []),
+            })
         rows.append({"label": f"{label_time(starts)}–{label_time(ends)}", "cells": cells})
-    by_day = []  # the same week as a list per day, for phones
-    for index, day in enumerate(days):
-        slots = [slot for row in rows for slot in row["cells"][index]["slots"]]
-        by_day.append({"label": ClassSlot.Day(day).label, "today": day == today, "slots": slots,
-                       "order": (day - today) % 7})
-    by_day.sort(key=lambda d: d["order"])  # today first
+
+    by_day = []  # the same week as one list per day, for phones; today first, past days last
+    for index, d in enumerate(shown):
+        cells = [row["cells"][index] for row in rows]
+        items = [{"event": e, "at": time(0) if e["all_day"] else timezone.localtime(e["when"]).time()}
+                 for c in cells for e in c["events"]]
+        items += [{"slot": s, "at": s.starts} for c in cells for s in c["slots"]]
+        items.sort(key=lambda item: item["at"])  # one timeline: classes and quizzes in time order
+        by_day.append({"date": d, "today": d == today, "past": d < today, "items": items})
+    by_day.sort(key=lambda day: (day["past"], day["date"]))
     return {
-        "days": [{"label": ClassSlot.Day(d).label, "today": d == today} for d in days],
+        "days": [{"date": d, "today": d == today, "past": d < today} for d in shown],
         "rows": rows,
         "by_day": by_day,
     }
@@ -195,7 +243,7 @@ def coming_up(profile, schedule_records):
     """Exams, assignment deadlines and dated schedule rows in the next weeks, soonest first."""
     now = timezone.now()
     until = now + timedelta(days=UPCOMING_DAYS)
-    names = course_names()
+    names = short_names(profile)
     items = []
     if profile["level"] and profile["program"]:
         exams = ExamSlot.objects.filter(level=profile["level"], program=profile["program"],
@@ -204,18 +252,23 @@ def coming_up(profile, schedule_records):
             starts = timezone.make_aware(datetime.combine(exam.date, exam.starts or time(0, 0)))
             items.append({
                 "when": starts, "all_day": exam.starts is None, "kind": exam.kind,
-                "title": f"{exam.get_kind_display()} · {names.get(exam.course_code, exam.course_code)}",
+                "title": f"{exam.get_kind_display()} · {exam.label or names.get(exam.course_code, exam.course_code)}",
+                "short": f"{'Practical' if exam.kind == 'practical' else 'Final'} · {exam.label or exam.course_code}",
                 "detail": " · ".join(filter(None, [
                     f"{label_time(exam.starts)}–{label_time(exam.ends)}" if exam.starts else "", exam.room,
                 ])),
             })
-        deadlines = (Post.objects.visible_to(profile["level"], profile["program"])
-                     .filter(kind=Post.Kind.ASSIGNMENT, deadline__gte=now, deadline__lte=until)
-                     .select_related("course"))
-        for post in deadlines:
+        # Assignments and dated announcements (discussions, quiz notices) from the board itself.
+        dated = (Post.objects.visible_to(profile["level"], profile["program"])
+                 .filter(deadline__gte=now - timedelta(days=1), deadline__lte=until)
+                 .select_related("course"))
+        for post in dated:
+            course = names.get(post.course.code, post.course.code) if post.course else ""
             items.append({
-                "when": post.deadline, "all_day": False, "kind": "deadline", "url": post.get_absolute_url(),
-                "title": post.title, "detail": post.course.code if post.course else "",
+                "when": post.deadline, "all_day": False, "url": post.get_absolute_url(),
+                "kind": "deadline" if post.is_assignment else "notice",
+                "title": post.title, "detail": course,
+                "short": post.title if len(post.title) <= 42 else post.title[:40] + "…",
             })
     for record in schedule_records:
         when = parse_when(record.cells_shown)
@@ -223,6 +276,8 @@ def coming_up(profile, schedule_records):
             items.append({
                 "when": when, "all_day": when.hour == 0 and when.minute == 0, "kind": "quiz",
                 "title": f"{record.file.title} · {record.file.subject.name}",
+                "short": f"Quiz · {record.file.subject.name}",
+                "room": next((v for h, v in record.cells_shown if re.search(r"lab|room|hall|قاعة|معمل", h, re.I)), ""),
                 "detail": " · ".join(v for h, v in record.cells_shown if not DATE.search(v))[:120],
             })
     today = timezone.localdate()
@@ -265,10 +320,11 @@ def build_page(code):
         (older if record.file.subject_id in seen else latest).append(record)
         seen.add(record.file.subject_id)
 
+    upcoming = coming_up(profile, schedules)
     return {
         "profile": profile,
-        "grid": weekly_grid(profile),
-        "upcoming": coming_up(profile, schedules),
+        "grid": weekly_grid(profile, upcoming),
+        "upcoming": upcoming,
         "schedules": latest,
         "older_schedules": older,
         "grades": grades,

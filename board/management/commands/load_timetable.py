@@ -43,19 +43,21 @@ class Command(BaseCommand):
         except (AcademicYear.DoesNotExist, Program.DoesNotExist) as error:
             raise CommandError(f"Unknown level or program: {error}")
 
+        labels = data.get("short_names", {})
         ClassSlot.objects.filter(level=level, program=program).delete()
         ExamSlot.objects.filter(level=level, program=program).delete()
         for slot in data.get("slots", []):
             starts, ends = time_range(slot["time"])
             ClassSlot.objects.create(
                 level=level, program=program, group=slot["group"], section=slot.get("section"),
-                course_code=slot["course"], day=DAYS[slot["day"]], starts=starts, ends=ends,
+                course_code=slot["course"], label=labels.get(slot["course"], ""), day=DAYS[slot["day"]], starts=starts, ends=ends,
                 room=slot.get("room", ""), teacher=slot.get("who", ""),
             )
         for exam in data.get("exams", []):
             starts, ends = time_range(exam["time"]) if exam.get("time") else (None, None)
             ExamSlot.objects.create(
-                level=level, program=program, course_code=exam["course"], kind=exam["kind"],
+                level=level, program=program, course_code=exam["course"], label=labels.get(exam["course"], ""),
+                kind=exam["kind"],
                 date=date.fromisoformat(exam["date"]), starts=starts, ends=ends, room=exam.get("room", ""),
             )
         self.stdout.write(self.style.SUCCESS(

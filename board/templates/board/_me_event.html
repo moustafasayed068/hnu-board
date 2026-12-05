@@ -1,0 +1,4 @@
+<{% if event.url %}a href="{{ event.url }}"{% else %}div{% endif %} class="mb-event mb-event--{{ event.kind }}">
+  <strong dir="auto">{{ event.short|default:event.title }}</strong>
+  <span>{% if not event.all_day %}{{ event.when|time:"g:i A" }}{% else %}All day{% endif %}{% if event.room %} · {{ event.room }}{% elif event.detail %} · {{ event.detail }}{% endif %}</span>
+</{% if event.url %}a{% else %}div{% endif %}>

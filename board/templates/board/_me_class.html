@@ -1,0 +1,5 @@
+<div class="mb-slot {% if slot.is_lecture %}mb-slot--lecture{% else %}mb-slot--section{% endif %}">
+  <strong>{% if show_time %}{{ slot.starts|time:"g" }}–{{ slot.ends|time:"g" }} · {% endif %}{{ slot.course_name }}</strong>
+  <span>{% if slot.is_lecture %}Lecture{% else %}Section{% endif %} · {{ slot.room }}</span>
+  {% if slot.teacher %}<span class="mb-slot__who" dir="rtl">{{ slot.teacher }}</span>{% endif %}
+</div>

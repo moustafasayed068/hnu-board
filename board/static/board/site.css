@@ -264,3 +264,24 @@ main:has(.mb-head) { max-width: 60rem; }
   .mb-grid-wrap { display: none; }
   .mb-days { display: block; }
 }
+
+/* My Board: week grid v2 */
+.mb-grid thead th span { color: var(--ink); font-weight: 700; margin-left: 0.15rem; }
+.mb-grid thead .is-today { background: var(--navy); color: #fff; border-radius: 10px 10px 0 0; }
+.mb-grid thead .is-today span { color: #fff; }
+.mb-grid thead .is-past, .mb-day.is-past h3 { opacity: 0.55; }
+.mb-grid tbody th { font-size: 0.78rem; padding-top: 0.6rem; }
+.mb-due-row th { color: var(--orange) !important; font-weight: 700 !important; }
+.mb-due-row td { background: #fffaf3; }
+.mb-slot__who { font-size: 0.7rem !important; text-align: right; }
+.mb-event { display: block; border-radius: 8px; padding: 0.35rem 0.45rem; margin-bottom: 0.3rem; line-height: 1.3; text-decoration: none; border: 1px solid transparent; }
+.mb-event strong { display: block; font-size: 0.78rem; }
+.mb-event span { display: block; font-size: 0.72rem; }
+.mb-event--quiz { background: #fff3d6; border-color: #f2cf7c; color: #7a5300; }
+.mb-event--final, .mb-event--practical { background: #fde8dc; border-color: #f0b896; color: #8a3b12; }
+.mb-event--deadline, .mb-event--notice { background: #e3f1fc; border-color: #a9d3f2; color: #155a8a; }
+.mb-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.9rem; margin-top: 0.5rem; }
+.mb-key { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 3px; margin-right: 0.3rem; vertical-align: -1px; }
+.mb-key--lecture { background: #c9d7ee; } .mb-key--section { background: #cfe6bd; }
+.mb-key--quiz { background: #f2cf7c; } .mb-key--exam { background: #f0b896; } .mb-key--deadline { background: #a9d3f2; }
+.mb-day .mb-event, .mb-day .mb-slot { margin-bottom: 0.35rem; }
