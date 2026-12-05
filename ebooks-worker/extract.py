@@ -41,10 +41,27 @@ def find_code(row):
     return None
 
 
+HEADER_WORDS = re.compile(
+    r"#|\b(name|code|id|group|section|time|day|date|room|lab|hall|ta|proctor|batch|round|grade|score|"
+    r"marks?|midterm|final|quiz|total|bonus|team|leader|member|start|end|"
+    r"اسم|الاسم|كود|الكود|مجموعة|المجموعة|سكشن|جروب|موعد|ميعاد|اليوم|التاريخ|القاعة|المعمل|المعيد|درجة|الدرجة|مسلسل)\b",
+    re.I,
+)
+
+
 def is_header(row):
-    """A row with at least two words and no student code looks like column titles."""
+    """Column titles: no student code, at least two text cells, one of them a usual title word.
+
+    The title-word check stops a data row whose code didn't come out (a split PDF line) from
+    being taken as the header and shifting every column after it.
+    """
     filled = [c for c in row if c]
-    return len(filled) >= 2 and not find_code(row) and sum(not c.replace(".", "").isdigit() for c in filled) >= 2
+    return (
+        len(filled) >= 2
+        and not find_code(row)
+        and sum(not c.replace(".", "").isdigit() for c in filled) >= 2
+        and any(HEADER_WORDS.search(c) for c in filled)
+    )
 
 
 def records_from_rows(rows):
@@ -113,6 +130,7 @@ COMMON_WORDS = {
     "سيد", "السيد", "عبد", "عمر", "يوسف", "خالد", "مريم", "فاطمة", "سارة", "منة", "نور", "اسلام",
     "الله", "عبدالله", "كريم", "ياسر", "طارق", "هشام", "عادل", "اشرف", "جمال", "سعيد", "اسماعيل",
     "السبت", "الأحد", "الاحد", "الاثنين", "الثلاثاء", "الأربعاء", "الاربعاء", "الخميس",
+    "ايمان", "إيمان", "تقى", "تقي", "رقية", "زياد", "اميرة", "ربا", "مهندس", "دكتور",
 }
 
 
@@ -153,6 +171,19 @@ def group_lines(words, tolerance=3):
     return lines
 
 
+def fix_arabic_rows(rows):
+    """PDFs give Arabic in visual (reversed) order, usually for the whole file. Decide once per
+    file from every Arabic word in it, then flip all cells, so short cells like "فسوى" are
+    fixed too, not just long names."""
+    words = [w for row in rows for cell in row if cell for w in str(cell).split() if ARABIC.search(w)]
+    backwards = sum(w.endswith("لا") or w[::-1] in COMMON_WORDS for w in words)
+    forwards = sum(w.startswith("ال") or w in COMMON_WORDS for w in words)
+    if backwards <= forwards:
+        return rows
+    flip = lambda text: " ".join(w[::-1] if ARABIC.search(w) else w for w in reversed(text.split()))
+    return [[flip(str(c)) if c and ARABIC.search(str(c)) else c for c in row] for row in rows]
+
+
 def rows_from_pdf(data):
     """Table rows from a PDF, read from word positions (fast even for 2 MB timetables).
 
@@ -181,7 +212,7 @@ def rows_from_pdf(data):
             words = page.extract_words(keep_blank_chars=True, x_tolerance=1.5, use_text_flow=False)
             for line in group_lines(words):
                 line.sort(key=lambda w: w["x0"])
-                texts = [fix_arabic(w["text"].strip()) for w in line]
+                texts = [unicodedata.normalize("NFKC", w["text"].strip()) for w in line]
                 has_code = find_code(texts) is not None
                 found_code = found_code or has_code
                 if not has_code or not header_centers:
@@ -216,7 +247,10 @@ def extract_records(data, content_type="", name=""):
     if kind is None:
         return []
     try:
-        return records_from_rows(readers[kind](data))
+        rows = list(readers[kind](data))
+        if kind == "pdf":
+            rows = fix_arabic_rows(rows)
+        return records_from_rows(rows)
     except Exception as error:  # a damaged upload must not stop the whole run
         print(f"  ! could not read {name}: {error}")
         return []

@@ -320,3 +320,61 @@ class LoginCode(models.Model):
 
     def __str__(self):
         return f"{self.student_code} at {self.created_at:%Y-%m-%d %H:%M}"
+
+
+class ClassSlot(models.Model):
+    """One weekly lecture or section in the faculty timetable (load_timetable command)."""
+
+    class Day(models.IntegerChoices):
+        SAT = 0, "Sat"
+        SUN = 1, "Sun"
+        MON = 2, "Mon"
+        TUE = 3, "Tue"
+        WED = 4, "Wed"
+        THU = 5, "Thu"
+
+    level = models.ForeignKey(AcademicYear, on_delete=models.CASCADE)
+    program = models.ForeignKey(Program, on_delete=models.CASCADE)
+    group = models.PositiveSmallIntegerField()
+    section = models.PositiveSmallIntegerField(null=True, blank=True, help_text="Empty = a lecture for the whole group.")
+    course_code = models.CharField(max_length=20)
+    day = models.PositiveSmallIntegerField(choices=Day.choices)
+    starts = models.TimeField()
+    ends = models.TimeField()
+    room = models.CharField(max_length=40, blank=True)
+    teacher = models.CharField(max_length=80, blank=True)
+
+    class Meta:
+        ordering = ["day", "starts"]
+        verbose_name = "timetable slot"
+
+    def __str__(self):
+        return f"{self.course_code} {self.get_day_display()} {self.starts:%H:%M}"
+
+    @property
+    def is_lecture(self):
+        return self.section is None
+
+
+class ExamSlot(models.Model):
+    """A practical or final exam for a level + program (load_timetable command)."""
+
+    class Kind(models.TextChoices):
+        PRACTICAL = "practical", "Practical exam"
+        FINAL = "final", "Final exam"
+
+    level = models.ForeignKey(AcademicYear, on_delete=models.CASCADE)
+    program = models.ForeignKey(Program, on_delete=models.CASCADE)
+    course_code = models.CharField(max_length=20)
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    date = models.DateField()
+    starts = models.TimeField(null=True, blank=True)
+    ends = models.TimeField(null=True, blank=True)
+    room = models.CharField(max_length=40, blank=True)
+
+    class Meta:
+        ordering = ["date", "starts"]
+        verbose_name = "exam"
+
+    def __str__(self):
+        return f"{self.get_kind_display()} {self.course_code} {self.date}"

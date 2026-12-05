@@ -31,6 +31,19 @@ unlimited in a public repository; a private repository has 2,000 free minutes a 
 4. **Actions tab → "e-books worker" → Run workflow.** The log lists every subject, what changed and how many
    student rows each new file had. The first run reads everything, so it takes longer.
 
+## Timetable and exam dates
+
+The weekly grid and the exam dates on My Board come from a JSON file per level + program in
+`board/timetables/` (typed in from the faculty's timetable PDF). After `git pull` on PythonAnywhere:
+
+```bash
+python manage.py migrate
+python manage.py load_timetable board/timetables/ds_level4_fall2026.json
+```
+
+A new term or a room change: edit the file and run the command again (it replaces that level's slots).
+Students' group and section are read from their own rows in the quiz files, so nothing else is needed.
+
 ## Adding a level or program
 
 Ask one student of that level and program for their platform login, add an entry to `EBOOKS_ACCOUNTS`, and run

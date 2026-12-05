@@ -163,3 +163,90 @@ class MyBoardTests(BoardTestCase):
     def test_ta_cannot_see_student_data_in_admin(self):
         self.client.force_login(self.ta)
         self.assertEqual(self.client.get("/manage/board/ebookfile/").status_code, 403)
+
+
+@override_settings(MY_BOARD_ENABLED=True)
+class MyBoardPageTests(BoardTestCase):
+    """The page itself: profile, week grid, coming up, quiz slots and grades."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        from datetime import date, time
+
+        from board.models import AcademicYear, ClassSlot, ExamSlot
+
+        cls.level4 = AcademicYear.objects.create(number=4, name="Level 4")
+        subject = EbookSubject.objects.create(subject_id=1, name="تعزيز التعلم", level=cls.level4, program=cls.ds)
+        quiz = EbookFile.objects.create(key="storage:10", subject=subject, section=5, title="Quiz 2 Timetable",
+                                        url="https://e-books.hnu.edu.eg/storage/10/q.pdf", kind="schedule")
+        grades = EbookFile.objects.create(key="storage:11", subject=subject, section=5, title="Midterm Grades",
+                                          url="https://e-books.hnu.edu.eg/storage/11/g.pdf", kind="grades")
+        StudentRecord.objects.create(file=quiz, student_code=CODE, cells=[
+            ["TA", "TA. Eman"], ["Quiz Time", "14:00 - 14:15"], ["Day", "ءاثالثلا"[::-1][::-1]],
+            ["Section", "2"], ["Group", "2"], ["Student Name", "رامع ديس كلاملادبع ديس ىفطصم"], ["Student Code", CODE],
+        ])
+        StudentRecord.objects.create(file=grades, student_code=CODE, cells=[["ID", CODE], ["Score[20]", "17.33"]])
+        ClassSlot.objects.create(level=cls.level4, program=cls.ds, group=2, section=None, course_code="DSC 411",
+                                 day=5, starts=time(10), ends=time(12), room="A5", teacher="د. غادة ضاحي")
+        ClassSlot.objects.create(level=cls.level4, program=cls.ds, group=2, section=2, course_code="DSC 411",
+                                 day=4, starts=time(10), ends=time(12), room="B3", teacher="م. أحمد محمد")
+        ClassSlot.objects.create(level=cls.level4, program=cls.ds, group=2, section=1, course_code="DSC 411",
+                                 day=4, starts=time(8), ends=time(10), room="B3", teacher="other section")
+        ClassSlot.objects.create(level=cls.level4, program=cls.ds, group=1, section=None, course_code="DSC 411",
+                                 day=1, starts=time(8), ends=time(10), room="Z9", teacher="other group")
+        ExamSlot.objects.create(level=cls.level4, program=cls.ds, course_code="DSC 411", kind="final",
+                                date=timezone.localdate() + timedelta(days=5), starts=time(15), ends=time(17))
+
+    def setUp(self):
+        session = self.client.session
+        session["my_board_code"] = CODE
+        session.save()
+
+    def test_profile_comes_from_the_files(self):
+        from board.my_board import student_profile
+        profile = student_profile(CODE)
+        self.assertEqual((profile["level"], profile["program"], profile["group"], profile["section"]),
+                         (self.level4, self.ds, 2, 2))
+
+    def test_week_has_my_group_and_section_only(self):
+        page = self.client.get(reverse("board:me"))
+        self.assertContains(page, "د. غادة ضاحي")
+        self.assertContains(page, "م. أحمد محمد")
+        self.assertNotContains(page, "other section")
+        self.assertNotContains(page, "other group")
+        self.assertContains(page, "Group 2")
+
+    def test_grade_card_shows_score_out_of(self):
+        page = self.client.get(reverse("board:me"))
+        self.assertContains(page, "17.33")
+        self.assertContains(page, "<small> / 20</small>", html=False)
+
+    def test_exam_and_deadline_in_coming_up(self):
+        self.make_assignment("RL Assignment 4", minutes=60 * 24 * 3, course=Course_411(self))
+        page = self.client.get(reverse("board:me"))
+        self.assertContains(page, "Final exam")
+        self.assertContains(page, "RL Assignment 4")
+
+    def test_noise_columns_hidden_and_arabic_fixed(self):
+        page = self.client.get(reverse("board:me"))
+        self.assertNotContains(page, "رامع")  # name hidden
+        self.assertNotContains(page, "Student Name")
+        self.assertContains(page, "14:00 - 14:15")
+
+
+def Course_411(test):
+    from board.models import Course
+    course = Course.objects.create(code="DSC 411", name="Reinforcement Learning", year=test.level4)
+    course.programs.add(test.ds)
+    return course
+
+
+class CleaningTests(BoardTestCase):
+    def test_reversed_row_is_flipped_and_days_normalized(self):
+        from board.my_board import clean_cells
+        record = StudentRecord(student_code=CODE, cells=[
+            ["TA", "فسوي"], ["Day", "ءاثالثلا"], ["Student Name", "رامع ديس ىفطصم"], ["#", "252"]])
+        record.cells = [[h, v] for h, v in record.cells]
+        record.cells[1][1] = "الثلاثاء"[::-1]
+        self.assertEqual(clean_cells(record), [("TA", "يوسف"), ("Day", "Tue")])

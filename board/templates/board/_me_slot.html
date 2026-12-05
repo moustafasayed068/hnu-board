@@ -1,0 +1,9 @@
+<div class="mb-row">
+  <div class="mb-row__head">
+    <span class="mb-row__subject" dir="auto">{{ record.file.subject.name }}</span>
+    <a class="mb-row__file" href="{{ record.file.url }}" target="_blank" rel="noopener noreferrer" dir="auto">{{ record.file.title }}</a>
+  </div>
+  <div class="mb-row__cells">
+    {% for h, v in record.cells_shown %}<span><small dir="auto">{{ h }}</small> <b dir="auto">{{ v }}</b></span>{% endfor %}
+  </div>
+</div>

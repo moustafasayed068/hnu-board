@@ -131,6 +131,17 @@ class ExtractTests(unittest.TestCase):
         records = extract.records_from_rows(rows)
         self.assertEqual(records, [{"code": "931230306", "cells": [["Student Code", "931230306"], ["Day", "Monday"], ["Room", "C5"]]}])
 
+    def test_whole_pdf_flips_when_mostly_reversed(self):
+        rows = [["TA", "Name"], ["فسوي", "دمحم ميهاربا"], ["الثلاثاء"[::-1], "ىفطصم ديس"]]
+        fixed = extract.fix_arabic_rows(rows)
+        self.assertEqual(fixed[1], ["يوسف", "ابراهيم محمد"])
+        self.assertEqual(fixed[2][0], "الثلاثاء")
+
+    def test_data_row_without_title_words_is_not_a_header(self):
+        rows = [["TA", "Time", "Day", "Student Code"], ["Ahmed Mostafa", "12:00 PM", "Wednesday", ""],
+                ["Ahmed Mostafa", "12:00 PM", "Wednesday", "931230306"]]
+        self.assertEqual(extract.records_from_rows(rows)[0]["cells"][0], ["TA", "Ahmed Mostafa"])
+
     def test_worth_reading(self):
         self.assertTrue(extract.worth_reading("storage:1", "https://x/storage/1/a.PDF"))
         self.assertFalse(extract.worth_reading("storage:1", "https://x/storage/1/slides.pptx"))

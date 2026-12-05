@@ -406,6 +406,13 @@ e-books platform (`e-books.hnu.edu.eg`) as PDFs, Excel files and Google Sheets; 
   digits at `STUDENT_EMAIL_DOMAIN` (`cit.hnu.edu.eg`). A 6-digit code is emailed (stored as a keyed hash,
   10 minutes, 5 tries, 3 emails an hour). The session lasts 30 days. No user accounts are created. A code found
   in no file gets "your level isn't on My Board yet" with `MY_BOARD_CONTACT_URL`, and no email is sent.
+- **Page layout (`board/my_board.py`):** chips for code, program, level, group and section (group and section are
+  read from the student's own rows); "This week" grid of lectures and sections from the faculty timetable
+  (`ClassSlot`, a list per day on phones); "Coming up" with exams (`ExamSlot`), assignment deadlines from the
+  board and dated quiz rows; "Your quiz slots" (newest per subject, older ones folded); grade cards. Name, code,
+  group and section columns are hidden and Arabic that PDFs store backwards is flipped once per file.
+- **Timetable and exams:** typed into `board/timetables/<program>_level<N>_<term>.json` and loaded with
+  `python manage.py load_timetable <file>` (replaces that level + program; fix the file and load it again).
 - **Everything else is unchanged:** the board, posts and imports stay public and account-free.
 - **Privacy:** a student sees only their own rows; the e-books models are superuser-only in the admin;
   Telegram `/backup` excludes them.

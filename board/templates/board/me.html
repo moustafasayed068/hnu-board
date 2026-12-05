@@ -3,25 +3,123 @@
 {% block title %}My Board | HNU Board{% endblock %}
 
 {% block content %}
-<section class="me-head">
+<section class="mb-head">
   <div>
     <h1>My Board</h1>
-    <p class="hint">Student code {{ student_code }}{% if checked_at %} · Checked {{ checked_at|timesince }} ago{% endif %}</p>
+    <p class="mb-chips">
+      <span>{{ student_code }}</span>
+      {% if profile.program %}<span>{{ profile.program.name }}</span>{% endif %}
+      {% if profile.level %}<span>{{ profile.level.name }}</span>{% endif %}
+      {% if profile.group %}<span>Group {{ profile.group }}</span>{% endif %}
+      {% if profile.section %}<span>Section {{ profile.section }}</span>{% endif %}
+    </p>
   </div>
-  <form method="post" action="{% url 'board:me_logout' %}">{% csrf_token %}<button type="submit" class="button">Log out</button></form>
+  <form method="post" action="{% url 'board:me_logout' %}">{% csrf_token %}<button type="submit" class="mb-logout">Log out</button></form>
 </section>
 
-<p class="hint me-note">Copied automatically from the files on the e-books platform. If something looks wrong, open the original file.</p>
+{% if grid %}
+<section class="mb-block">
+  <h2>This week</h2>
+  <div class="mb-grid-wrap">
+    <table class="mb-grid">
+      <thead><tr><th></th>{% for day in grid.days %}<th{% if day.today %} class="is-today"{% endif %}>{{ day.label }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for row in grid.rows %}
+        <tr>
+          <th scope="row">{{ row.label }}</th>
+          {% for cell in row.cells %}
+          <td{% if cell.today %} class="is-today"{% endif %}>
+            {% for slot in cell.slots %}
+            <div class="mb-slot {% if slot.is_lecture %}mb-slot--lecture{% else %}mb-slot--section{% endif %}">
+              <strong dir="auto">{{ slot.course_name }}</strong>
+              <span>{% if slot.is_lecture %}Lecture{% else %}Section{% endif %} · {{ slot.room }}</span>
+              <span dir="auto">{{ slot.teacher }}</span>
+            </div>
+            {% endfor %}
+          </td>
+          {% endfor %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="mb-days">
+    {% for day in grid.by_day %}
+    <div class="mb-day{% if day.today %} is-today{% endif %}">
+      <h3>{{ day.label }}{% if day.today %} · Today{% endif %}</h3>
+      {% for slot in day.slots %}
+      <div class="mb-slot {% if slot.is_lecture %}mb-slot--lecture{% else %}mb-slot--section{% endif %}">
+        <strong dir="auto">{{ slot.starts|time:"g" }}–{{ slot.ends|time:"g" }} · {{ slot.course_name }}</strong>
+        <span>{% if slot.is_lecture %}Lecture{% else %}Section{% endif %} · {{ slot.room }} · <span dir="auto">{{ slot.teacher }}</span></span>
+      </div>
+      {% empty %}<p class="hint">Free day</p>{% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+  <p class="hint">From the faculty timetable for your group and section. Room changes announced on the board aren't shown here.</p>
+</section>
+{% endif %}
 
+<section class="mb-block">
+  <h2>Coming up</h2>
+  {% if upcoming %}
+  <ul class="mb-list">
+    {% for item in upcoming %}
+    <li class="mb-item mb-item--{{ item.kind }}">
+      <span class="mb-when">
+        <strong>{% if item.days_left == 0 %}Today{% elif item.days_left == 1 %}Tomorrow{% else %}{{ item.when|date:"D j M" }}{% endif %}</strong>
+        <small>{% if item.all_day %}{% if item.days_left > 1 %}in {{ item.days_left }} days{% endif %}{% else %}{{ item.when|time:"g:i A" }}{% endif %}</small>
+      </span>
+      <span class="mb-what">
+        {% if item.url %}<a href="{{ item.url }}" dir="auto">{{ item.title }}</a>{% else %}<span dir="auto">{{ item.title }}</span>{% endif %}
+        {% if item.detail %}<small dir="auto">{{ item.detail }}</small>{% endif %}
+      </span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="hint">Nothing with a date in the next weeks.</p>
+  {% endif %}
+</section>
 
-<h2 class="me-section">Quiz times &amp; schedules</h2>
-{% for record in schedules %}{% include "board/_me_record.html" %}{% empty %}<p class="hint">No schedule with your code yet.</p>{% endfor %}
+<section class="mb-block">
+  <h2>Your quiz slots</h2>
+  {% for record in schedules %}{% include "board/_me_slot.html" %}{% empty %}<p class="hint">No quiz schedule with your code yet.</p>{% endfor %}
+  {% if older_schedules %}
+  <details class="mb-older">
+    <summary>Older schedules ({{ older_schedules|length }})</summary>
+    {% for record in older_schedules %}{% include "board/_me_slot.html" %}{% endfor %}
+  </details>
+  {% endif %}
+</section>
 
-<h2 class="me-section">Grades</h2>
-{% for record in grades %}{% include "board/_me_record.html" %}{% empty %}<p class="hint">No grades with your code yet.</p>{% endfor %}
+<section class="mb-block">
+  <h2>Grades</h2>
+  {% if grades %}
+  <div class="mb-grades">
+    {% for record in grades %}
+    <a class="mb-grade" href="{{ record.file.url }}" target="_blank" rel="noopener noreferrer">
+      <span class="mb-grade__subject" dir="auto">{{ record.file.subject.name }}</span>
+      {% if record.grade %}
+      <span class="mb-grade__score">{{ record.grade.score }}{% if record.grade.out_of %}<small> / {{ record.grade.out_of }}</small>{% endif %}</span>
+      {% else %}
+      <span class="mb-grade__raw" dir="auto">{% for h, v in record.cells_shown %}{{ h }}: {{ v }}{% if not forloop.last %} · {% endif %}{% endfor %}</span>
+      {% endif %}
+      <span class="mb-grade__file" dir="auto">{{ record.file.title }}</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="hint">No grades with your code yet.</p>
+  {% endif %}
+</section>
 
 {% if lists %}
-<h2 class="me-section">Other lists you're on</h2>
-{% for record in lists %}{% include "board/_me_record.html" %}{% endfor %}
+<details class="mb-block mb-older">
+  <summary>Other lists you're on ({{ lists|length }})</summary>
+  {% for record in lists %}{% include "board/_me_slot.html" %}{% endfor %}
+</details>
 {% endif %}
+
+<p class="hint mb-foot">{% if checked_at %}Checked the e-books platform {{ checked_at|timesince }} ago. {% endif %}Copied automatically from your TAs' files; if something looks wrong, open the original file.</p>
 {% endblock %}

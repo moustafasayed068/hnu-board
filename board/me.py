@@ -19,7 +19,8 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
-from .models import EbookFile, EbookSubject, LoginCode, StudentRecord
+from .models import EbookSubject, LoginCode, StudentRecord
+from .my_board import build_page
 
 SESSION_KEY = "my_board_code"
 PENDING_KEY = "my_board_pending"
@@ -71,23 +72,9 @@ def my_board(request):
     code = logged_in_code(request)
     if not code:
         return redirect("board:me_login")
-    records = (
-        StudentRecord.objects.filter(student_code=code, file__is_hidden=False)
-        .select_related("file", "file__subject")
-        .order_by("-file__found_at", "pk")
-    )
-    groups = {kind: [] for kind in EbookFile.Kind.values}
-    for record in records:
-        record.cells_shown = [cell for cell in record.cells if cell[1] != code]
-        groups[record.file.kind].append(record)
+    page = build_page(code)
     checked = EbookSubject.objects.aggregate(last=Max("checked_at"))["last"]
-    return render(request, "board/me.html", {
-        "student_code": code,
-        "schedules": groups[EbookFile.Kind.SCHEDULE],
-        "grades": groups[EbookFile.Kind.GRADES],
-        "lists": groups[EbookFile.Kind.LIST],
-        "checked_at": checked,
-    })
+    return render(request, "board/me.html", {"student_code": code, "checked_at": checked, **page})
 
 
 @require_http_methods(["GET", "POST"])
