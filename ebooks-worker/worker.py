@@ -26,7 +26,7 @@ import requests
 import ebooks
 import extract
 
-BATCH = 8  # files per POST, so one request never gets too large
+MAX_BODY = 1_500_000  # bytes per POST, so one request never gets too large
 
 
 def board_request(method, path, **kwargs):
@@ -97,7 +97,14 @@ def run(dry_run=False):
             if dry_run:
                 print(json.dumps(files, ensure_ascii=False)[:1500])
                 return
-            batches = [files[i:i + BATCH] for i in range(0, len(files), BATCH)] or [[]]
+            batches, size = [[]], 0
+            for file in files:  # split by size: one big timetable can be ~1 MB
+                file_size = len(json.dumps(file, ensure_ascii=False).encode())
+                if batches[-1] and size + file_size > MAX_BODY:
+                    batches.append([])
+                    size = 0
+                batches[-1].append(file)
+                size += file_size
             for i, batch in enumerate(batches):
                 last = i == len(batches) - 1
                 result = board_request("POST", "/ingest/ebooks/", json={
@@ -115,17 +122,26 @@ def run(dry_run=False):
 
 
 def test_file(path):
-    data = Path(path).read_bytes()
-    records = extract.extract_records(data, "", path)
-    print(f"{len(records)} student rows, looks like: {extract.classify(Path(path).stem, records)}")
-    for record in records[:10]:
+    """Show how the table reader sees one file (a local path or a public /storage/ link)."""
+    if path.startswith("http"):
+        key = ebooks.file_key(path) or "storage:0"
+        data, content_type = ebooks.download(ebooks.new_session(), key, path)
+        if data is None:
+            sys.exit(f"download failed: {content_type}")
+    else:
+        data, content_type = Path(path).read_bytes(), ""
+    records = extract.extract_records(data, content_type, path)
+    codes = {r["code"] for r in records}
+    print(f"{len(records)} student rows, {len(codes)} different codes, "
+          f"looks like: {extract.classify(Path(path).stem, records)}")
+    for record in records[:8]:
         print(record)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--dry-run", action="store_true", help="check and print; send nothing")
-    parser.add_argument("--file", help="only test the table reader on a local file")
+    parser.add_argument("--file", help="only test the table reader on a local file or a /storage/ link")
     args = parser.parse_args()
     if args.file:
         test_file(args.file)

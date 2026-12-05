@@ -48,18 +48,19 @@ def is_header(row):
 
 
 def records_from_rows(rows):
-    """Rows of cells -> one record per row that holds a student code.
+    """Rows of cells -> one record per student code in a row.
 
     The header is the last header-looking row seen before the data row, so a table that
-    repeats its titles on every printed page keeps working.
+    repeats its titles on every printed page keeps working. A row naming several students
+    (a team registration) gives each of them the record. Exact repeats are dropped.
     """
-    records, header = [], []
+    records, header, seen = [], [], set()
     for raw in rows:
         row = [clean(c) for c in raw][:MAX_COLUMNS]
         if not any(row):
             continue
-        code = find_code(row)
-        if code is None:
+        codes = list(dict.fromkeys(m for cell in row for m in CODE.findall(cell)))
+        if not codes:
             if is_header(row):
                 header = row
             continue
@@ -69,7 +70,11 @@ def records_from_rows(rows):
                 continue
             title = header[i] if i < len(header) and header[i] else f"Column {i + 1}"
             cells.append([title, value])
-        records.append({"code": code, "cells": cells})
+        for code in codes:
+            fingerprint = (code, tuple(map(tuple, cells)))
+            if fingerprint not in seen:
+                seen.add(fingerprint)
+                records.append({"code": code, "cells": cells})
     return records
 
 
@@ -180,6 +185,8 @@ def classify(title, records):
     """"grades", "schedule" or "list": decides where the file shows on the student's page."""
     headers = " ".join(h for r in records[:5] for h, _ in r["cells"])
     grade_headers = re.compile(r"\(\d+\)|\[\d+\]|grade|score|mark|midterm|final|درج", re.I)
+    if re.search(r"regist|team|تسجيل|فريق", title, re.I):
+        return "list"
     if GRADE_WORDS.search(title):
         return "grades"
     if SCHEDULE_WORDS.search(title):

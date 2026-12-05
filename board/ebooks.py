@@ -18,7 +18,7 @@ from .models import AcademicYear, EbookFile, EbookSubject, Program, StudentRecor
 
 STUDENT_CODE = re.compile(r"^9\d{8}$")
 MAX_FILES = 50
-MAX_RECORDS = 3000  # per file
+MAX_RECORDS = 5000  # per file
 MAX_CELLS = 15
 
 

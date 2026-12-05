@@ -152,6 +152,8 @@ EMAIL_TIMEOUT = 20
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', '').strip() or EMAIL_HOST_USER or 'webmaster@localhost'
 if DEBUG and not EMAIL_HOST:
     EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'  # codes print in the terminal
+# The e-books worker posts big timetables (about 1 MB); Django's default limit is 2.5 MB.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 # No email server = the login can't send codes, so the page says it is switched off.
 MY_BOARD_ENABLED = bool(EMAIL_HOST) or DEBUG
 # Domain of the university addresses (name.1230306@cit.hnu.edu.eg).

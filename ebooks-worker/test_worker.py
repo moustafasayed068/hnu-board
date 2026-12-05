@@ -87,6 +87,12 @@ class ExtractTests(unittest.TestCase):
         rows = [["ID", "Score[20]"], ["931250658", "15.33"], ["ID", "Score[20]"], ["931230306", "17.33"]]
         self.assertEqual(extract.records_from_rows(rows)[1]["cells"], [["ID", "931230306"], ["Score[20]", "17.33"]])
 
+    def test_team_row_gives_every_member_a_record_and_repeats_are_dropped(self):
+        rows = [["Team", "Leader", "Member"], ["T1", "931230306", "931230307"], ["T1", "931230306", "931230307"]]
+        records = extract.records_from_rows(rows)
+        self.assertEqual([r["code"] for r in records], ["931230306", "931230307"])
+        self.assertEqual(extract.classify("Team Registration (Responses)", records), "list")
+
     def test_xlsx(self):
         from openpyxl import Workbook
         book = Workbook()
