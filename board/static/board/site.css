@@ -285,3 +285,6 @@ main:has(.mb-head) { max-width: 60rem; }
 .mb-key--lecture { background: #c9d7ee; } .mb-key--section { background: #cfe6bd; }
 .mb-key--quiz { background: #f2cf7c; } .mb-key--exam { background: #f0b896; } .mb-key--deadline { background: #a9d3f2; }
 .mb-day .mb-event, .mb-day .mb-slot { margin-bottom: 0.35rem; }
+.mb-row__when { margin-bottom: 0.35rem; font-size: 0.88rem; color: #7a5300; }
+.mb-row__when small { color: var(--muted); font-size: 0.75rem; }
+.mb-item--notice { border-left-color: var(--blue); }

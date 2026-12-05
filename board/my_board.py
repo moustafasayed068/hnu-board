@@ -239,6 +239,88 @@ def parse_when(cells):
     return timezone.make_aware(datetime.combine(when, hour_minute))
 
 
+ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
+MONTHS = {
+    "jan": 1, "january": 1, "يناير": 1, "feb": 2, "february": 2, "فبراير": 2, "mar": 3, "march": 3, "مارس": 3,
+    "apr": 4, "april": 4, "ابريل": 4, "أبريل": 4, "may": 5, "مايو": 5, "jun": 6, "june": 6, "يونيو": 6,
+    "jul": 7, "july": 7, "يوليو": 7, "aug": 8, "august": 8, "اغسطس": 8, "أغسطس": 8, "sep": 9, "september": 9,
+    "سبتمبر": 9, "oct": 10, "october": 10, "اكتوبر": 10, "أكتوبر": 10, "nov": 11, "november": 11, "نوفمبر": 11,
+    "dec": 12, "december": 12, "ديسمبر": 12,
+}
+WEEKDAY_NUMBER = {"Mon": 0, "Tue": 1, "Wed": 2, "Thu": 3, "Fri": 4, "Sat": 5, "Sun": 6}
+QUIZ_POST = re.compile(r"quiz|exam|discussion|كويز|امتحان|مناقش|ميدترم|midterm", re.I)
+
+
+def dates_in(text, around):
+    """Dates written in a post: 13/12, 13/12/2026, "13 ديسمبر", "December 13". Year guessed from `around`."""
+    text = text.translate(ARABIC_DIGITS)
+    found = []
+    for day, month, year in re.findall(r"(?<!\d)(\d{1,2})\s*/\s*(\d{1,2})(?:\s*/\s*(\d{2,4}))?", text):
+        found.append((int(day), int(month), int(year) if year else None))
+    names = "|".join(sorted(MONTHS, key=len, reverse=True))
+    for day, month in re.findall(rf"(?<!\d)(\d{{1,2}})\s*(?:th|st|nd|rd)?\s*(?:of\s+)?({names})\b", text, re.I):
+        found.append((int(day), MONTHS[month.lower()], None))
+    for month, day in re.findall(rf"\b({names})\s+(\d{{1,2}})(?!\d)", text, re.I):
+        found.append((int(day), MONTHS[month.lower()], None))
+    dates = []
+    for day, month, year in found:
+        year = year + 2000 if year and year < 100 else year
+        for guess in ([year] if year else [around.year, around.year + 1, around.year - 1]):
+            try:
+                candidate = date(guess, month, day)
+            except ValueError:
+                continue
+            if year or abs((candidate - around).days) < 200:
+                dates.append(candidate)
+                break
+    return dates
+
+
+def weekday_and_time(cells):
+    """("Tue", time(14, 0)) from a row with a day column and a time like "14:00 - 14:15" or "12:00 PM"."""
+    day = next((v for _, v in cells if v in WEEKDAY_NUMBER), None)
+    clock = None
+    for header, value in cells:
+        found = TIME.search(value)
+        if found and not re.search(r"section", header, re.I):
+            hour, minute = int(found.group(1)), int(found.group(2))
+            if (found.group(3) or "").lower() in ("pm", "م") and hour < 12:
+                hour += 12
+            elif not found.group(3) and hour < 8:
+                hour += 12  # "2:00" on a timetable means 2 PM
+            if hour < 24 and minute < 60:
+                clock = time(hour, minute)
+                break
+    return day, clock
+
+
+def match_board_post(record):
+    """Give a dateless quiz row ("Tuesday, 14:00") its real date from the course's board post.
+
+    The newest board post about a quiz/exam/discussion of the same course gives an anchor
+    date: the first date written in it (e.g. "starting Sunday 13 December"), else its
+    deadline. The quiz is on the first matching weekday on or after that anchor.
+    Returns (datetime, post) or (None, None).
+    """
+    course = record.file.subject.course
+    day, clock = weekday_and_time(record.cells_shown)
+    if not (course and day):
+        return None, None
+    since = record.file.found_at - timedelta(days=21)
+    posts = (Post.objects.published().filter(course=course, published_at__gte=since)
+             .order_by("-published_at"))
+    for post in posts:
+        text = f"{post.title} {post.body} {post.notes}"
+        if not QUIZ_POST.search(text):
+            continue
+        published = timezone.localtime(post.published_at).date()
+        anchors = [d for d in dates_in(text, published) if d >= published - timedelta(days=1)]
+        anchor = min(anchors) if anchors else (timezone.localtime(post.deadline).date() if post.deadline else published)
+        when = anchor + timedelta(days=(WEEKDAY_NUMBER[day] - anchor.weekday()) % 7)
+        return timezone.make_aware(datetime.combine(when, clock or time(0, 0))), post
+    return None, None
+
+
 def coming_up(profile, schedule_records):
     """Exams, assignment deadlines and dated schedule rows in the next weeks, soonest first."""
     now = timezone.now()
@@ -264,19 +346,31 @@ def coming_up(profile, schedule_records):
                  .select_related("course"))
         for post in dated:
             course = names.get(post.course.code, post.course.code) if post.course else ""
+            when, all_day = post.deadline, False
+            if not post.is_assignment:
+                # A notice's deadline is often just when it stops mattering; the event itself is the
+                # date written in it ("discussions on Thursday, December 10th").
+                published = timezone.localtime(post.published_at).date()
+                written = [d for d in dates_in(f"{post.title} {post.body}", published) if d >= published]
+                if written:
+                    when, all_day = timezone.make_aware(datetime.combine(min(written), time(0, 0))), True
             items.append({
-                "when": post.deadline, "all_day": False, "url": post.get_absolute_url(),
+                "when": when, "all_day": all_day, "url": post.get_absolute_url(),
                 "kind": "deadline" if post.is_assignment else "notice",
                 "title": post.title, "detail": course,
                 "short": post.title if len(post.title) <= 42 else post.title[:40] + "…",
             })
     for record in schedule_records:
-        when = parse_when(record.cells_shown)
+        when, source = parse_when(record.cells_shown), None
+        if when is None:
+            when, source = match_board_post(record)
+        record.when, record.when_source = when, source
         if when and now - timedelta(hours=3) <= when <= until:
             items.append({
                 "when": when, "all_day": when.hour == 0 and when.minute == 0, "kind": "quiz",
                 "title": f"{record.file.title} · {record.file.subject.name}",
-                "short": f"Quiz · {record.file.subject.name}",
+                "short": f"Quiz · {names.get(record.file.subject.course.code) if record.file.subject.course else record.file.subject.name}",
+                "source": source,
                 "room": next((v for h, v in record.cells_shown if re.search(r"lab|room|hall|قاعة|معمل", h, re.I)), ""),
                 "detail": " · ".join(v for h, v in record.cells_shown if not DATE.search(v))[:120],
             })
@@ -303,7 +397,11 @@ def grade_of(record):
 def build_page(code):
     profile = student_profile(code)
     schedules, grades, others = [], [], []
-    for record in sorted(profile["records"], key=lambda r: r.file.found_at, reverse=True):
+    def newest_first(record):  # files read in the same run: the higher platform id is the newer upload
+        number = re.search(r"\d+", record.file.key)
+        return (record.file.found_at.date(), int(number.group()) if number else 0)
+
+    for record in sorted(profile["records"], key=newest_first, reverse=True):
         record.cells_shown = clean_cells(record)
         kind = record.file.kind
         if kind == EbookFile.Kind.GRADES:
@@ -320,7 +418,7 @@ def build_page(code):
         (older if record.file.subject_id in seen else latest).append(record)
         seen.add(record.file.subject_id)
 
-    upcoming = coming_up(profile, schedules)
+    upcoming = coming_up(profile, latest)
     return {
         "profile": profile,
         "grid": weekly_grid(profile, upcoming),

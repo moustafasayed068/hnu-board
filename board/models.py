@@ -255,6 +255,10 @@ class EbookSubject(models.Model):
     name = models.CharField(max_length=200)
     level = models.ForeignKey(AcademicYear, on_delete=models.SET_NULL, null=True, blank=True)
     program = models.ForeignKey(Program, on_delete=models.SET_NULL, null=True, blank=True)
+    course = models.ForeignKey(
+        "Course", on_delete=models.SET_NULL, null=True, blank=True,
+        help_text="The board course this platform subject is, so quiz files can be matched with board posts.",
+    )
     counts = models.JSONField(default=dict, blank=True, help_text='e.g. {"2": 6, "5": 29}')
     checked_at = models.DateTimeField(null=True, blank=True)
 

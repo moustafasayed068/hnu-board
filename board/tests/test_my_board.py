@@ -250,3 +250,52 @@ class CleaningTests(BoardTestCase):
         record.cells = [[h, v] for h, v in record.cells]
         record.cells[1][1] = "الثلاثاء"[::-1]
         self.assertEqual(clean_cells(record), [("TA", "يوسف"), ("Day", "Tue")])
+
+
+class BoardPostMatchTests(BoardTestCase):
+    """A quiz file says only "Tuesday 14:00"; the course's board post says when the week is."""
+
+    def test_weekday_gets_its_date_from_the_board_post(self):
+        from datetime import datetime
+
+        from board.my_board import build_page
+        from board.models import AcademicYear
+
+        level4 = AcademicYear.objects.create(number=4, name="Level 4")
+        subject = EbookSubject.objects.create(subject_id=5, name="تعزيز التعلم", level=level4, program=self.ds,
+                                              course=self.ds_only)
+        quiz = EbookFile.objects.create(key="storage:20", subject=subject, section=5, title="Quiz 2 Timetable",
+                                        url="https://e-books.hnu.edu.eg/storage/20/q.pdf", kind="schedule")
+        StudentRecord.objects.create(file=quiz, student_code=CODE, cells=[
+            ["Quiz Time", "14:00 - 14:15"], ["Day", "الثلاثاء"], ["Student Code", CODE]])
+        tz = timezone.get_current_timezone()
+        post = self.make_post("RL - تأجيل موعد الكويز", course=self.ds_only,
+                              body="تم تأجيل موعد الكويز ليُعقد ابتداءً من يوم الأحد الموافق 13 ديسمبر.",
+                              published_at=timezone.now() - timedelta(days=1))
+        page = build_page(CODE)
+        record = page["schedules"][0]
+        today = timezone.localdate()
+        anchor = date_after(today, 12, 13)
+        expected = anchor + timedelta(days=(1 - anchor.weekday()) % 7)  # first Tuesday from the 13th
+        self.assertEqual(timezone.localtime(record.when).date(), expected)
+        self.assertEqual(timezone.localtime(record.when).hour, 14)
+        self.assertEqual(record.when_source, post)
+
+    def test_dates_in_arabic_and_english(self):
+        from datetime import date
+
+        from board.my_board import dates_in
+        around = date(2026, 12, 3)
+        self.assertEqual(dates_in("يوم الأحد الموافق 13 ديسمبر", around), [date(2026, 12, 13)])
+        self.assertEqual(dates_in("on Thursday, December 10th", around), [date(2026, 12, 10)])
+        self.assertEqual(dates_in("19/12/2026", around), [date(2026, 12, 19)])
+        self.assertEqual(dates_in("الأحد ١٣/١٢", around), [date(2026, 12, 13)])
+
+
+def date_after(today, month, day):
+    """The next (month, day) on or after about now, as the post's year guess would pick it."""
+    from datetime import date
+    for year in (today.year, today.year + 1, today.year - 1):
+        candidate = date(year, month, day)
+        if abs((candidate - today).days) < 200:
+            return candidate

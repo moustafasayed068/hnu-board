@@ -10,6 +10,14 @@
     "DSC 412": "Data Wrangling",
     "GEN 317": "Problem Solving"
   },
+  "platform_names": {
+    "اساسيات هدوب واباتشي سباركل": "DSC 401",
+    "نمذجة المعلومات": "DSC 402",
+    "نظم إدارة قواعد المعرفة": "DSC 404",
+    "تعزيز التعلم": "DSC 411",
+    "مشاحنات البيانات": "DSC 412",
+    "مهارات حل المشكلات": "GEN 317"
+  },
   "slots": [
     {"group": 1, "day": "sun", "time": "10-12", "course": "DSC 404", "kind": "lecture", "who": "د. مي الدفراوي", "room": "A5"},
     {"group": 1, "day": "sun", "time": "12-2", "course": "DSC 402", "kind": "lecture", "who": "د. أحمد بدوي", "room": "Lab 6"},

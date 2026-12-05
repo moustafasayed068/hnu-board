@@ -14,7 +14,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
 from .ingest import check_token
-from .models import AcademicYear, EbookFile, EbookSubject, Program, StudentRecord, validate_http_url
+from .models import AcademicYear, Course, EbookFile, EbookSubject, Program, StudentRecord, validate_http_url
 
 STUDENT_CODE = re.compile(r"^9\d{8}$")
 MAX_FILES = 50
@@ -64,6 +64,17 @@ def ebooks_ingest(request):
     return JsonResponse({"files": saved_files, "records": saved_records})
 
 
+def platform_course(name):
+    """The board course for a platform subject name, from "platform_names" in board/timetables/*.json."""
+    from pathlib import Path
+
+    for path in sorted((Path(__file__).parent / "timetables").glob("*.json")):
+        code = json.loads(path.read_text(encoding="utf-8")).get("platform_names", {}).get(name)
+        if code:
+            return Course.objects.filter(code=code).first()
+    return None
+
+
 def subject_for(subject_id, name, level, program):
     """The subject row, created on first sight. Level and program come from the account."""
     try:
@@ -77,6 +88,8 @@ def subject_for(subject_id, name, level, program):
         subject.name = str(name)[:200]
     if created or subject.level is None:
         subject.level, subject.program = level, program
+    if subject.course_id is None and subject.name:
+        subject.course = platform_course(subject.name)
     subject.save()
     return subject
 

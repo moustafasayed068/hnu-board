@@ -11,7 +11,7 @@ from datetime import date, time
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from board.models import AcademicYear, ClassSlot, ExamSlot, Program
+from board.models import AcademicYear, ClassSlot, Course, EbookSubject, ExamSlot, Program
 
 DAYS = {"sat": 0, "sun": 1, "mon": 2, "tue": 3, "wed": 4, "thu": 5}
 
@@ -60,6 +60,12 @@ class Command(BaseCommand):
                 kind=exam["kind"],
                 date=date.fromisoformat(exam["date"]), starts=starts, ends=ends, room=exam.get("room", ""),
             )
+        # Platform subject names (Arabic, from e-books) -> board courses, for matching quiz
+        # files with board posts. Subjects the worker hasn't seen yet are linked when it does.
+        settings_links = 0
+        for name, code in data.get("platform_names", {}).items():
+            course = Course.objects.filter(code=code).first()
+            settings_links += EbookSubject.objects.filter(name=name).update(course=course)
         self.stdout.write(self.style.SUCCESS(
             f"Loaded {len(data.get('slots', []))} timetable slots and {len(data.get('exams', []))} exams "
             f"for {level} · {program}."
