@@ -34,7 +34,7 @@ jobs:
         env:
           EBOOKS_ACCOUNTS: ${{ secrets.EBOOKS_ACCOUNTS }}
           INGEST_TOKEN: ${{ secrets.INGEST_TOKEN }}
-          BOARD_URL: ${{ vars.BOARD_URL }}
+          BOARD_URL: ${{ vars.BOARD_URL || secrets.BOARD_URL }}
       # GitHub switches off scheduled workflows after 60 days without commits in a public
       # repository. Re-enabling it on every scheduled run keeps the schedule alive.
       - name: Keep the schedule alive
