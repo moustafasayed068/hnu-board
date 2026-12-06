@@ -113,7 +113,7 @@ class MyBoardTests(BoardTestCase):
         self.assertRedirects(response, reverse("board:me"))
         page = self.client.get(reverse("board:me"))
         self.assertContains(page, "17.33")
-        self.assertContains(page, "14:00 - 14:15")
+        self.assertContains(page, "2:00 PM")
         self.assertNotContains(page, "931230307")
         self.assertNotContains(page, ">12<")
 
@@ -267,7 +267,7 @@ class MyBoardPageTests(BoardTestCase):
         page = self.client.get(reverse("board:me"))
         self.assertNotContains(page, "رامع")  # name hidden
         self.assertNotContains(page, "Student Name")
-        self.assertContains(page, "14:00 - 14:15")
+        self.assertContains(page, "2:00 PM")
 
 
 def Course_411(test):
@@ -506,3 +506,28 @@ class OnlineLectureTests(BoardTestCase):
             self.assertNotContains(page, "teams.microsoft.com/l/link:2")
             self.assertNotContains(page, "teams.microsoft.com/l/link:3")
             self.assertContains(page, "Every week")
+
+
+class SlotColumnsTests(BoardTestCase):
+    """Every quiz row is shown in the same columns, whatever the TA called them."""
+
+    def columns(self, cells):
+        from types import SimpleNamespace
+
+        from board.my_board import slot_columns
+        return slot_columns(SimpleNamespace(cells_shown=cells))
+
+    def test_files_with_different_headers_line_up(self):
+        self.assertEqual(self.columns([["Round", "7"], ["Time", "02:00 PM"], ["Lab", "B5"], ["Proctor", "Eng. Ahmed Nour"]]),
+                         {"day": "", "time": "2:00 PM", "place": "B5", "ta": "Eng. Ahmed Nour", "round": "7"})
+        self.assertEqual(self.columns([["TA", "TA. Eman"], ["Quiz Time", "14:00 - 14:15"], ["Batch", "Batch 1"],
+                                       ["Section Time", "2:00 - 4:00"], ["Day", "الثلاثاء"]]),
+                         {"day": "Tue", "time": "2:00 PM", "place": "", "ta": "TA. Eman", "round": "Batch 1"})
+        self.assertEqual(self.columns([["Team No", "71"], ["Team Leader Name", "مصطفي سيد"], ["Day", "Mon"],
+                                       ["Time", "11:15 AM"], ["TA Name", "Eng.Eman"]]),
+                         {"day": "Mon", "time": "11:15 AM", "place": "", "ta": "Eng.Eman", "round": "71"})
+
+    def test_headerless_file_is_read_from_its_values(self):
+        self.assertEqual(self.columns([["Data Wrangling - Quiz Schedule", "Mon"], ["Page 2 of 20", "C5 1:00 PM 1:15 PM"]]),
+                         {"day": "Mon", "time": "1:00 PM", "place": "C5", "ta": "", "round": ""})
+        self.assertEqual(self.columns([["Day", "Mon"], ["Time", "10:20"], ["TA", "يوسف"]])["time"], "10:20 AM")

@@ -63,12 +63,22 @@ def unreverse(text):
     return " ".join(w[::-1] if ARABIC.search(w) else w for w in reversed(text.split()))
 
 
+def fold_arabic(word):
+    """One spelling for matching: no marks, tatweel or diacritics; أ/إ/آ -> ا, ة -> ه, ى -> ي, no final ء."""
+    word = re.sub(r"[\u064b-\u065f\u0640\u200b-\u200f\u202a-\u202e]", "", word.lower())
+    word = word.translate(str.maketrans("أإآةى", "اااهي"))
+    return word.rstrip("ء") or word
+
+
+FOLDED_DAYS = {fold_arabic(name): short for name, short in DAY_LOOKUP.items()}
+
+
 def normalize_day(text):
-    """"monday", "الاثنين", "Monday 2" -> "Mon"; anything else unchanged."""
-    words = text.lower().split()
-    for word in words:
-        if word in DAY_LOOKUP:
-            return DAY_LOOKUP[word]
+    """"monday", "الاثنين", "الثلاثاء", "Monday 2" -> "Mon"; anything else unchanged."""
+    for word in text.split():
+        short = FOLDED_DAYS.get(fold_arabic(word.strip(".,:-")))
+        if short:
+            return short
     return text
 
 
@@ -93,7 +103,7 @@ def student_profile(code):
     """Level, program, group and section, guessed from the files the code appears in."""
     records = list(
         StudentRecord.objects.filter(student_code=code, file__is_hidden=False)
-        .select_related("file__subject__level", "file__subject__program")
+        .select_related("file__subject__level", "file__subject__program", "file__subject__course")
     )
     places, groups, sections = Counter(), Counter(), Counter()
     for record in records:
@@ -212,6 +222,63 @@ def weekly_grid(profile, events):
 def label_time(value):
     hour = value.hour if value.hour <= 12 else value.hour - 12
     return f"{hour}" if value.minute == 0 else f"{hour}:{value.minute:02d}"
+
+
+# ---------- one quiz row in fixed columns ----------
+
+SLOT_COLUMNS = [
+    # (column, header words); the first matching header wins, in this order.
+    ("day", re.compile(r"\bday\b|اليوم|^يوم", re.I)),
+    ("time", re.compile(r"time|الوقت|الساعة|ميعاد|موعد", re.I)),
+    ("place", re.compile(r"lab|room|hall|place|location|venue|معمل|قاعة|مكان", re.I)),
+    ("ta", re.compile(r"\bta\b|proctor|instructor|assistant|eng\b|معيد|مشرف|مراقب|المحاضر", re.I)),
+    ("round", re.compile(r"round|batch|team\s*(no|number|#)|slot|wave|دفعة|دور|فريق|تيم", re.I)),
+]
+ROOM_VALUE = re.compile(r"^(lab\s*\d+|[A-Z]\d{1,2}|hall\s*\w+|\d{3})(?:\s|$)", re.I)
+NOT_SLOT_HEADER = re.compile(r"section time|lecture time|leader|student|اسم الطالب", re.I)
+
+
+def short_time(value):
+    """"14:00 - 14:15" -> "2:00 PM", "02:00 PM" -> "2:00 PM", "10:20" -> "10:20 AM"."""
+    found = TIME.search(value)
+    if not found:
+        return value
+    hour, minute, half = int(found.group(1)), int(found.group(2)), (found.group(3) or "").lower()
+    if half in ("pm", "م") and hour < 12:
+        hour += 12
+    elif not half and 1 <= hour < 8:
+        hour += 12  # "2:00" on a timetable means 2 PM
+    if hour >= 24 or minute >= 60:
+        return value
+    return f"{hour % 12 or 12}:{minute:02d} {'PM' if hour >= 12 else 'AM'}"
+
+
+def slot_columns(record):
+    """The row as fixed columns: day, time, place, TA, round/team. "" where the file has none.
+    Header words decide first; then values that look like a day, a time or a room fill the gaps
+    (some files have no usable header row)."""
+    columns = dict.fromkeys(name for name, _ in SLOT_COLUMNS) | {"day": ""}
+    for header, value in record.cells_shown:
+        if not value or NOT_SLOT_HEADER.search(header):
+            continue
+        for name, words in SLOT_COLUMNS:
+            if not columns[name] and words.search(header):
+                columns[name] = value
+                break
+    for header, value in record.cells_shown:
+        if not value or NOT_SLOT_HEADER.search(header):
+            continue
+        if not columns["day"] and normalize_day(value) in WEEKDAY_NUMBER:
+            columns["day"] = value
+        if not columns["time"] and TIME.search(value):
+            columns["time"] = value
+        if not columns["place"] and (room := ROOM_VALUE.search(value.strip())):
+            columns["place"] = room.group(1)  # "C5 1:00 PM 1:15 PM" -> "C5"
+    if columns["time"]:
+        columns["time"] = short_time(columns["time"])
+    if columns["day"]:
+        columns["day"] = normalize_day(columns["day"])
+    return {name: value or "" for name, value in columns.items()}
 
 
 # ---------- coming up ----------
@@ -449,6 +516,11 @@ def build_page(code):
         (older if record.file.subject_id in seen else latest).append(record)
         seen.add(record.file.subject_id)
 
+    names = short_names(profile)
+    for record in schedules:
+        record.slot = slot_columns(record)
+        course = record.file.subject.course
+        record.subject_title = (names.get(course.code) if course else None) or record.file.subject.name
     upcoming = coming_up(profile, latest)
     return {
         "profile": profile,

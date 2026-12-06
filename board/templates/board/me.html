@@ -80,11 +80,11 @@
 
 <section class="mb-block">
   <h2>Your quiz slots</h2>
-  {% for record in schedules %}{% include "board/_me_slot.html" %}{% empty %}<p class="hint">No quiz schedule with your code yet.</p>{% endfor %}
+  {% if schedules %}{% include "board/_me_slots_table.html" with records=schedules %}{% else %}<p class="hint">No quiz schedule with your code yet.</p>{% endif %}
   {% if older_schedules %}
   <details class="mb-older">
     <summary>Older schedules ({{ older_schedules|length }})</summary>
-    {% for record in older_schedules %}{% include "board/_me_slot.html" %}{% endfor %}
+    {% include "board/_me_slots_table.html" with records=older_schedules %}
   </details>
   {% endif %}
 </section>

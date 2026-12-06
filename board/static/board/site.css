@@ -1,3 +1,20 @@
+/* Arabic text uses IBM Plex Sans Arabic (SIL OFL, fonts/OFL-IBM-Plex-Sans-Arabic.txt); Latin text is unchanged. */
+@font-face {
+  font-family: "Plex Arabic"; font-weight: 400; font-style: normal; font-display: swap;
+  src: url("fonts/plex-arabic-400.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F;
+}
+@font-face {
+  font-family: "Plex Arabic"; font-weight: 600; font-style: normal; font-display: swap;
+  src: url("fonts/plex-arabic-600.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F;
+}
+@font-face {
+  font-family: "Plex Arabic"; font-weight: 700; font-style: normal; font-display: swap;
+  src: url("fonts/plex-arabic-700.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F;
+}
+
 /* Mobile-first. Colours taken from the HNU logo: navy, orange, light blue, green. */
 :root {
   --navy: #1b3667;
@@ -18,7 +35,7 @@
 
 body {
   margin: 0;
-  font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  font: 16px/1.55 "Plex Arabic", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
   color: var(--ink);
   background: var(--page);
 }
@@ -368,3 +385,15 @@ main:has(.mb-head) { max-width: 60rem; }
 .ol-count { font-size: 0.75rem; color: #fff; background: var(--navy); border-radius: 999px; padding: 0.05rem 0.5rem; margin-left: 0.2rem; }
 .ol-next { font-size: 0.85rem; color: var(--muted); }
 .ol-box[open] > summary { margin-bottom: 0.5rem; }
+
+/* Quiz slots table (My Board) */
+.qs-wrap { overflow-x: auto; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); margin-bottom: 0.6rem; }
+.qs-table { width: 100%; min-width: 40rem; border-collapse: collapse; font-size: 0.86rem; }
+.qs-table th { text-align: left; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); padding: 0.6rem 0.8rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.qs-table td { padding: 0.6rem 0.8rem; border-top: 1px solid var(--line); vertical-align: top; white-space: nowrap; }
+.qs-table tbody tr:first-child td { border-top: 0; }
+.qs-table td.qs-subject { white-space: normal; min-width: 12rem; }
+.qs-subject strong { display: block; color: var(--navy); }
+.qs-subject a { font-size: 0.8rem; color: var(--muted); }
+.qs-day strong { color: #8a5a00; }
+.qs-source { display: block; font-size: 0.72rem; color: var(--muted); }

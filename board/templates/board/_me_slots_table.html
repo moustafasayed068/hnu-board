@@ -1,0 +1,24 @@
+<div class="qs-wrap">
+  <table class="qs-table">
+    <thead><tr><th>Subject</th><th>Day</th><th>Time</th><th>Place</th><th>TA</th><th>Round / team</th></tr></thead>
+    <tbody>
+    {% for record in records %}
+      <tr>
+        <td class="qs-subject">
+          <strong>{{ record.subject_title }}</strong>
+          <a href="{{ record.file.url }}" target="_blank" rel="noopener noreferrer" dir="auto">{{ record.file.title }}</a>
+        </td>
+        <td class="qs-day">
+          {% if record.when %}<strong>{{ record.when|date:"D j M" }}</strong>
+            {% if record.when_source %}<a class="qs-source" href="{{ record.when_source.get_absolute_url }}" title="Date from the board post: {{ record.when_source.title }}">from board post</a>{% endif %}
+          {% else %}{{ record.slot.day|default:"—" }}{% endif %}
+        </td>
+        <td>{{ record.slot.time|default:"—" }}</td>
+        <td>{{ record.slot.place|default:"—" }}</td>
+        <td dir="auto">{{ record.slot.ta|default:"—" }}</td>
+        <td dir="auto">{{ record.slot.round|default:"—" }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
