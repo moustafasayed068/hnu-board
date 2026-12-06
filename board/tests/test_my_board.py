@@ -447,6 +447,37 @@ class OnlineLectureTests(BoardTestCase):
         self.assertIsNone(session_date("Online Lecture Link", posted))
         self.assertEqual(session_time("at 8:00 PM"), time(20, 0))
         self.assertEqual(session_time("الساعة ٨:٣٠ م"), time(20, 30))
+        self.assertEqual(session_time("Monday 8.30 lecture 7/12"), time(8, 30))
+        self.assertEqual(session_time("Monday - 2:30 PM to 4:30 PM"), time(14, 30))
+        self.assertEqual(session_time("Sunday 8:00AM"), time(8, 0))
+        self.assertIsNone(session_time("Lecture 8 on 7/12"))
+
+    def test_over_sessions_and_copies_are_dropped(self):
+        from datetime import datetime
+
+        from board.materials import online_sessions
+
+        def at(day, hour, minute=0):
+            return timezone.make_aware(datetime(2026, 12, day, hour, minute))
+
+        class Link:
+            def __init__(self, title, posted, subject=1):
+                self.title, self.note, self.found_at, self.subject_id = title, "", posted, subject
+                self.url, self.link_type = "https://teams.microsoft.com/l/x", "Link"
+
+        links = [
+            Link("RL Online Section -Sunday 8:00AM", at(5, 20)),
+            Link("RL Online Section -Sunday 8:00AM", at(5, 21)),  # a copy
+            Link("RL Online Section -Sunday 2:00 PM", at(5, 20)),
+            Link("RL Online Section", at(6, 9)),  # no day: today, untimed, same subject as a timed one
+            Link("KBM online lecture", at(6, 18), subject=2),  # no day, posted after 4 PM: tomorrow
+            Link("KBM Monday 8.30 lecture", at(6, 12), subject=3),
+        ]
+        sessions, _ = online_sessions(links, at(6, 11))  # Sunday 11 AM: the 8 AM one is over
+        self.assertEqual([(f.title, f.session_day.day) for f in sessions], [
+            ("RL Online Section -Sunday 2:00 PM", 6), ("KBM Monday 8.30 lecture", 7), ("KBM online lecture", 7)])
+        sessions, _ = online_sessions(links, at(6, 16, 30))  # after 4 PM: nothing left today
+        self.assertEqual([f.session_day.day for f in sessions], [7, 7])
 
     def test_page_shows_coming_and_permanent_links_only(self):
         subject = EbookSubject.objects.create(subject_id=1, name="RL")

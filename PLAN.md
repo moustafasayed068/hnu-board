@@ -429,8 +429,9 @@ e-books platform (`e-books.hnu.edu.eg`) as PDFs, Excel files and Google Sheets; 
   opens every section once, so files seen before are listed too.
 - **Online lectures (My Board and Study plan):** Teams/Zoom/Meet links are not study items. Their day is read
   from the card's title and text (`EbookFile.note`): a date, "tomorrow"/"بكرة", "today" or a weekday, counted
-  from the day the link was posted. They show with a Join button until that day has passed; with no day written,
-  only the day they were posted and the next. Titles with "permanent"/"weekly" stay as "Every week" links.
+  from the day the link was posted. A session is over two hours after its time, or at 4 PM (end of the teaching day)
+  when no time is written; with no day written, a link posted before 4 PM is for that day, later for the next.
+  Copies (same subject, day and time) show once. The list is folded, showing the count and the next one. Titles with "permanent"/"weekly" stay as "Every week" links.
 - **Who uses it:** Admin → Login codes (superuser-only, view only) lists every code request with the
   student's name and whether they logged in, plus codes from levels not covered yet (one row per student,
   no email sent), so the owner knows which level + program to add an account for next.

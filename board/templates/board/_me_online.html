@@ -1,6 +1,11 @@
 {% if online or permanent_online %}
-<section class="mb-block">
-  <h2>Online lectures</h2>
+<details class="mb-block ol-box">
+  <summary>
+    <span class="ol-box__title">Online lectures{% if online %} <span class="ol-count">{{ online|length }}</span>{% endif %}</span>
+    {% with next=online.0 %}{% if next %}
+    <span class="ol-next">Next: {% if next.is_today %}Today{% elif next.is_tomorrow %}Tomorrow{% else %}{{ next.session_day|date:"D j M" }}{% endif %}{% if next.session_time %} {{ next.session_time|time:"g:i A" }}{% endif %} · {{ next.subject_title }}</span>
+    {% endif %}{% endwith %}
+  </summary>
   <div class="ol-list">
     {% for file in online %}
     <div class="ol-item{% if file.is_today %} is-today{% endif %}">
@@ -26,5 +31,5 @@
     </div>
     {% endfor %}
   </div>
-</section>
+</details>
 {% endif %}

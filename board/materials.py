@@ -6,7 +6,7 @@ them straight from here. Grade and schedule files stay on My Board, not here.
 """
 import math
 import re
-from datetime import time, timedelta
+from datetime import datetime, time, timedelta
 
 from django.db.models import Q
 from django.utils import timezone
@@ -62,15 +62,27 @@ def is_online_session(file):
     return file.link_type == "Link" and bool(ONLINE_HOST.search(file.url) or ONLINE_TITLE.search(file.title))
 
 
+SESSION_TIME = re.compile(
+    r"(?<![\d/.])(\d{1,2})(?:[:.](\d{2}))?(?![\d/])\s*(AM|PM|ص|م)?(?![a-z])", re.I)
+DAY_ENDS = time(16, 0)  # classes end at 4 PM: after that, today's online lectures are over
+SESSION_LENGTH = timedelta(hours=2)
+
+
 def session_time(text):
-    """8:00 PM from "8:00 PM", "8:00 م" or "20:00"; None if no time is written."""
-    found = TIME.search(text.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")))
-    if not found:
-        return None
-    hour, minute = int(found.group(1)), int(found.group(2))
-    if (found.group(3) or "").lower() in ("pm", "م") and hour < 12:
-        hour += 12
-    return time(hour, minute) if hour < 24 and minute < 60 else None
+    """8:00 PM from "8:00 PM", "8 PM", "8:00 م", "20:00" or "8.30" (1-7 without AM/PM means PM, as on
+    the timetable). None if no time is written."""
+    text = text.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
+    for hour, minute, half in SESSION_TIME.findall(text):
+        if not minute and not half:
+            continue  # a bare number ("Lecture 8") is not a time
+        hour, minute = int(hour), int(minute or 0)
+        if half.lower() in ("pm", "م") and hour < 12:
+            hour += 12
+        elif not half and 1 <= hour < 8:
+            hour += 12
+        if hour < 24 and minute < 60:
+            return time(hour, minute)
+    return None
 
 
 def session_date(text, posted):
@@ -90,35 +102,45 @@ def session_date(text, posted):
     return None
 
 
-def online_sessions(files, today):
-    """Upcoming online lectures, and permanent online links. A session whose day has passed is
-    dropped: an online lecture can't be watched afterwards. With no day written, a link is kept
-    only the day it was posted and the day after."""
-    upcoming, permanent = [], []
-    for file in files:
+def online_sessions(files, now):
+    """Online lectures still to come, and permanent online links.
+
+    A session is dropped once it is over: two hours after its time, or at 4 PM (end of the
+    teaching day) when no time is written. With no day written, a link posted before 4 PM is
+    for that day and one posted later is for the next day. Copies of the same session (same
+    subject, day and time, posted twice) are shown once, the newest."""
+    today, upcoming, permanent = now.date(), {}, []
+    for file in sorted(files, key=lambda f: f.found_at, reverse=True):
         if not is_online_session(file):
             continue
         text = f"{file.title} {file.note}"
         if PERMANENT.search(text):
             permanent.append(file)
             continue
-        posted = timezone.localdate(file.found_at)
-        day = session_date(text, posted)
-        file.session_day = day
-        file.session_time = session_time(text)
+        posted = timezone.localtime(file.found_at)
+        day = session_date(text, posted.date())
         file.day_known = day is not None
         if day is None:
-            day = posted
-            if (today - posted).days > 1:
-                continue
-        elif day < today:
+            day = posted.date() + timedelta(days=1 if posted.time() >= DAY_ENDS else 0)
+        file.session_day, file.session_time = day, session_time(text)
+        if day < today:
             continue
-        file.sort_day = day
-        file.is_today = day == today
-        file.is_tomorrow = day == today + timedelta(days=1)
-        upcoming.append(file)
-    upcoming.sort(key=lambda f: (f.sort_day, f.session_time or time(0)))
-    return upcoming, permanent
+        if day == today:
+            if file.session_time:
+                ends = timezone.make_aware(datetime.combine(day, file.session_time)) + SESSION_LENGTH
+                if now >= ends:
+                    continue
+            elif now.time() >= DAY_ENDS:
+                continue
+        upcoming.setdefault((file.subject_id, day, file.session_time), file)
+    # A timed link makes an untimed one for the same subject and day redundant.
+    timed = {(subject, day) for subject, day, clock in upcoming if clock}
+    sessions = [f for (subject, day, clock), f in upcoming.items() if clock or (subject, day) not in timed]
+    for file in sessions:
+        file.is_today = file.session_day == today
+        file.is_tomorrow = file.session_day == today + timedelta(days=1)
+    sessions.sort(key=lambda f: (f.session_day, f.session_time or time.max))
+    return sessions, permanent
 
 
 def is_study_item(file):
@@ -203,7 +225,7 @@ def materials_page(code):
             files_by_subject.setdefault(file.subject_id, []).append(file)
         elif is_online_session(file):
             links.append(file)
-    upcoming_online, permanent_online = online_sessions(links, today)
+    upcoming_online, permanent_online = online_sessions(links, timezone.localtime())
 
     cards = []
     for subject in subjects:
@@ -273,5 +295,5 @@ def online_for(code):
         if is_online_session(file):
             file.subject_title = (names.get(file.subject.course.code) if file.subject.course_id else None) or file.subject.name
             links.append(file)
-    upcoming, permanent = online_sessions(links, timezone.localdate())
+    upcoming, permanent = online_sessions(links, timezone.localtime())
     return {"online": upcoming, "permanent_online": permanent}
