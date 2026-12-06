@@ -419,6 +419,12 @@ e-books platform (`e-books.hnu.edu.eg`) as PDFs, Excel files and Google Sheets; 
   Telegram `/backup` excludes them.
 - **No university email:** the owner can allow one exact email per code in `.env`
   (`MY_BOARD_EXTRA_EMAILS=931230123=friend@gmail.com,...`); the emailed one-time code is still required.
+- **Study plan (`/me/materials/`):** every lecture, section file, video and link of the student's subjects
+  (the worker lists slides and links as kind "material" without downloading them; grade and schedule files
+  stay on My Board), opened straight from the page. A tick per item (`StudyMark`, `POST /me/materials/<id>/done/`,
+  owner-approved 6 Dec 2026) makes it a tracker. Subjects are sorted by their final exam; each shows how many
+  items a day finish it 3 days before the final, and "Today" lists that many unticked items per subject,
+  lectures first. After deploying, run the worker once with `--full` so files seen before are listed too.
 - **Who uses it:** Admin → Login codes (superuser-only, view only) lists every code request with the
   student's name and whether they logged in, plus codes from levels not covered yet (one row per student,
   no email sent), so the owner knows which level + program to add an account for next.

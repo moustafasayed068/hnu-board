@@ -17,6 +17,8 @@
   <form method="post" action="{% url 'board:me_logout' %}">{% csrf_token %}<button type="submit" class="mb-logout">Log out</button></form>
 </section>
 
+{% include "board/_me_tabs.html" with active="week" %}
+
 {% if grid %}
 <section class="mb-block">
   <h2>This week</h2>

@@ -1,0 +1,8 @@
+<li class="sp-item{% if file.done_at %} is-done{% endif %}" id="f{{ file.pk }}">
+  <form method="post" action="{% url 'board:me_mark' file.pk %}">{% csrf_token %}
+    <button type="submit" class="sp-check" aria-pressed="{% if file.done_at %}true{% else %}false{% endif %}"
+            title="{% if file.done_at %}Mark as not done{% else %}Mark as done{% endif %}">{% if file.done_at %}✓{% endif %}</button>
+  </form>
+  <a href="{{ file.url }}" target="_blank" rel="noopener noreferrer" dir="auto">{{ file.title }}</a>
+  <span class="sp-type">{{ file.link_type }}</span>
+</li>

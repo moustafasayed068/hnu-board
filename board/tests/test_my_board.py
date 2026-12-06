@@ -339,3 +339,66 @@ class ClassStatsTests(BoardTestCase):
         stats = class_stats(record, {"label": "Score[20]", "score": "18", "out_of": "20"})
         self.assertEqual((stats["rank"], stats["count"], stats["average"], stats["top_percent"]), (2, 6, 15.0, 33))
         self.assertTrue(stats["above_average"])
+
+
+class StudyPlanTests(BoardTestCase):
+    """/me/materials/: lectures and links of the student's subjects, with a done tick and a daily pace."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        from board.models import AcademicYear, Course, ExamSlot
+
+        cls.level4 = AcademicYear.objects.get_or_create(number=4, defaults={"name": "Level 4"})[0]
+        course = Course.objects.create(code="DSC 411", name="Reinforcement Learning", year=cls.level4, semester=1)
+        mine = EbookSubject.objects.create(subject_id=1, name="تعزيز التعلم", level=cls.level4, program=cls.ds,
+                                           course=course)
+        other = EbookSubject.objects.create(subject_id=2, name="Other program", program=None)
+
+        def add(subject, key, title, kind="material", url=None):
+            return EbookFile.objects.create(key=key, subject=subject, section=5, title=title, kind=kind,
+                                            url=url or f"https://e-books.hnu.edu.eg/storage/{key[-2:]}/x.pptx")
+
+        cls.lecture10 = add(mine, "storage:10", "Lecture 10")
+        cls.lecture2 = add(mine, "storage:12", "Lecture 2")
+        add(mine, "link:13", "Lecture 2 video", url="https://youtu.be/abc")
+        grades = add(mine, "storage:14", "Midterm Grades", kind="grades")
+        StudentRecord.objects.create(file=grades, student_code=CODE, cells=[["ID", CODE], ["Score[20]", "17"]])
+        cls.foreign = add(other, "storage:15", "Not my subject")
+        ExamSlot.objects.create(level=cls.level4, program=cls.ds, course_code="DSC 411", kind="final",
+                                date=timezone.localdate() + timedelta(days=5))
+
+    def setUp(self):
+        session = self.client.session
+        session["my_board_code"] = CODE
+        session.save()
+
+    def test_lists_my_lectures_in_order_without_grade_files(self):
+        page = self.client.get(reverse("board:me_materials"))
+        text = page.content.decode()
+        self.assertLess(text.index("Lecture 2<"), text.index("Lecture 10<"))
+        self.assertContains(page, "Video")
+        self.assertContains(page, 'rel="noopener noreferrer"')
+        self.assertNotContains(page, "Midterm Grades")
+        self.assertNotContains(page, "Not my subject")
+        self.assertContains(page, "Final in 5 days")
+        self.assertContains(page, "2 a day")  # 3 items over 5 - 3 revision days
+
+    def test_tick_and_untick(self):
+        from board.models import StudyMark
+        url = reverse("board:me_mark", args=[self.lecture2.pk])
+        response = self.client.post(url)
+        self.assertRedirects(response, reverse("board:me_materials") + f"#f{self.lecture2.pk}",
+                             fetch_redirect_response=False)
+        self.assertTrue(StudyMark.objects.filter(student_code=CODE, file=self.lecture2).exists())
+        self.assertContains(self.client.get(reverse("board:me_materials")), "1</strong> of 3 done")
+        self.client.post(url)
+        self.assertFalse(StudyMark.objects.exists())
+
+    def test_cannot_tick_other_files_or_without_login(self):
+        self.assertEqual(self.client.post(reverse("board:me_mark", args=[self.foreign.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("board:me_mark", args=[self.lecture2.pk])).status_code, 405)
+        self.client.session.flush()
+        self.client.logout()
+        response = self.client.post(reverse("board:me_mark", args=[self.lecture2.pk]))
+        self.assertRedirects(response, reverse("board:me_login"))

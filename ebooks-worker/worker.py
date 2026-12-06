@@ -5,6 +5,7 @@ platform does not accept connections from GitHub's servers. By hand:
 
     python ebooks-worker/worker.py            # check and send
     python ebooks-worker/worker.py --dry-run  # check and print, send nothing
+    python ebooks-worker/worker.py --full     # open every section, not only changed ones
     python ebooks-worker/worker.py --file grades.pdf   # test the table reader on one file
 
 Settings come from environment variables, or from ebooks-worker/.env (never committed):
@@ -28,6 +29,7 @@ import ebooks
 import extract
 
 MAX_BODY = 1_500_000  # bytes per POST, so one request never gets too large
+MAX_BATCH_FILES = 40  # the board takes at most 50 files per POST
 
 
 def board_request(method, path, **kwargs):
@@ -38,7 +40,7 @@ def board_request(method, path, **kwargs):
     return response.json()
 
 
-def check_account(account, state, already_done, send):
+def check_account(account, state, already_done, send, full=False):
     """Read everything new for one account; send() is called after each subject."""
     session = ebooks.new_session()
     ebooks.login(session, account["email"], account["password"])
@@ -49,17 +51,26 @@ def check_account(account, state, already_done, send):
         counts = ebooks.section_counts(session, subject["id"])
         before = state["counts"].get(str(subject["id"]), {})
         files = []
-        changed = [s for s, n in counts.items() if before.get(str(s)) != n]
+        changed = [s for s, n in counts.items() if full or before.get(str(s)) != n]
         print(f"- {subject['name']} ({subject['id']}): {counts} changed={changed}", flush=True)
         for section in changed:
             for item in ebooks.section_items(session, subject["id"], section):
                 for link in item["links"]:
-                    key = ebooks.file_key(link)
-                    if not key or key in state["known"] or not extract.worth_reading(key, link):
+                    key = ebooks.file_key(link) or ebooks.link_key(link)
+                    if not key or key in state["known"]:
                         continue
                     state["known"].add(key)  # never read the same file twice in one run
-                    files.append(read_file(session, key, link, item, subject["id"], section))
+                    if ebooks.file_key(link) and extract.worth_reading(key, link):
+                        files.append(read_file(session, key, link, item, subject["id"], section))
+                    else:  # slides, videos, links: listed on Materials, never downloaded
+                        files.append(material(key, link, item, subject["id"], section))
         send({**subject, "counts": counts}, files)
+
+
+def material(key, url, item, subject_id, section):
+    print(f"  listing {item['title']!r}", flush=True)
+    return {"key": key, "subject_id": subject_id, "section": section, "title": item["title"],
+            "url": url, "kind": "material", "records": []}
 
 
 def read_file(session, key, url, item, subject_id, section):
@@ -94,7 +105,7 @@ def load_env_file(path=Path(__file__).with_name(".env")):
         os.environ.setdefault(key.strip(), value)
 
 
-def run(dry_run=False):
+def run(dry_run=False, full=False):
     accounts = json.loads(os.environ["EBOOKS_ACCOUNTS"])
     if dry_run:
         state = {"counts": {}, "known": set()}
@@ -116,7 +127,7 @@ def run(dry_run=False):
             batches, size = [[]], 0
             for file in files:  # split by size: one big timetable can be ~1 MB
                 file_size = len(json.dumps(file, ensure_ascii=False).encode())
-                if batches[-1] and size + file_size > MAX_BODY:
+                if batches[-1] and (size + file_size > MAX_BODY or len(batches[-1]) >= MAX_BATCH_FILES):
                     batches.append([])
                     size = 0
                 batches[-1].append(file)
@@ -130,7 +141,7 @@ def run(dry_run=False):
                 print(f"   sent {len(batch)} files: {result}", flush=True)
 
         try:
-            check_account(account, state, already_done, send)
+            check_account(account, state, already_done, send, full=full)
         except (ebooks.LoginError, requests.RequestException) as error:
             print(f"!! {label}: {error}")  # never print the email or password
             failed += 1
@@ -157,10 +168,12 @@ def test_file(path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--dry-run", action="store_true", help="check and print; send nothing")
+    parser.add_argument("--full", action="store_true",
+                        help="open every section, not only changed ones (to list materials seen before)")
     parser.add_argument("--file", help="only test the table reader on a local file or a /storage/ link")
     args = parser.parse_args()
     load_env_file()
     if args.file:
         test_file(args.file)
     else:
-        sys.exit(run(dry_run=args.dry_run))
+        sys.exit(run(dry_run=args.dry_run, full=args.full))

@@ -3,6 +3,7 @@
 Only pages a student can open anyway are read: the subject list, each subject's page and its
 five section pages. Files under /storage/ are public links, so downloading them needs no login.
 """
+import hashlib
 import html
 import re
 import time
@@ -112,6 +113,14 @@ def section_items(session, subject_id, section):
             "links": list(dict.fromkeys(l for l in links if l.startswith("http"))),
         })
     return items
+
+
+def link_key(url):
+    """A stable id for any other link on a card (slides, YouTube, Drive folders...), or None
+    for the platform's own buttons (edit, delete, dashboard pages)."""
+    if not url.startswith("http") or url.startswith(f"{BASE}/dashboard") or url.rstrip("/") == BASE:
+        return None
+    return "link:" + hashlib.sha1(url.encode()).hexdigest()[:24]
 
 
 def file_key(url):

@@ -1,0 +1,78 @@
+{% extends "board/base.html" %}
+
+{% block title %}Study plan | HNU Board{% endblock %}
+
+{% block content %}
+<section class="mb-head">
+  <div>
+    <h1>Study plan</h1>
+    <p class="mb-chips">
+      <span>{{ student_code }}</span>
+      {% if profile.program %}<span>{{ profile.program.name }}</span>{% endif %}
+      {% if profile.level %}<span>{{ profile.level.name }}</span>{% endif %}
+    </p>
+  </div>
+  <form method="post" action="{% url 'board:me_logout' %}">{% csrf_token %}<button type="submit" class="mb-logout">Log out</button></form>
+</section>
+
+{% include "board/_me_tabs.html" with active="plan" %}
+
+{% if not cards %}
+<p class="mb-empty">No lectures or files for your subjects yet. They appear here after the next check of the e-books platform.</p>
+{% else %}
+
+<section class="sp-total">
+  <div class="sp-total__text"><strong>{{ done }}</strong> of {{ total }} done <span>{{ percent }}%</span></div>
+  <span class="sp-bar"><span style="width: {{ percent }}%"></span></span>
+</section>
+
+<section class="mb-block">
+  <h2>Today</h2>
+  <div class="sp-today">
+  {% for card in cards %}{% if card.today %}
+    <div class="sp-today__subject">
+      <div class="sp-today__head">
+        <strong>{{ card.title|default:card.subject.name }}</strong>
+        {% if card.final %}<span class="sp-tag{% if card.days_left <= 7 %} is-soon{% endif %}">Final in {{ card.days_left }} day{{ card.days_left|pluralize }}</span>{% endif %}
+      </div>
+      <ul class="sp-items">{% for file in card.today %}{% include "board/_me_material.html" %}{% endfor %}</ul>
+    </div>
+  {% endif %}{% empty %}{% endfor %}
+  </div>
+</section>
+
+<section class="mb-block">
+  <h2>All subjects</h2>
+  {% for card in cards %}
+  <details class="sp-card"{% if forloop.first %} open{% endif %}>
+    <summary>
+      <div class="sp-card__top">
+        <strong>{{ card.title|default:card.subject.name }}</strong>
+        <span class="sp-card__count">{{ card.done }}/{{ card.total }}</span>
+      </div>
+      <span class="sp-bar"><span style="width: {{ card.percent }}%"></span></span>
+      <div class="sp-card__meta">
+        {% if card.percent == 100 %}<span class="sp-tag is-done">All done ✓</span>{% endif %}
+        {% if card.practical %}<span>Practical {{ card.practical.date|date:"D j M" }}</span>{% endif %}
+        {% if card.final %}<span>Final {{ card.final.date|date:"D j M" }} · {{ card.days_left }} day{{ card.days_left|pluralize }}</span>{% endif %}
+        {% if card.pace %}<span class="sp-pace">{{ card.pace }} a day to finish 3 days before the final</span>{% endif %}
+      </div>
+    </summary>
+    {% for section in card.sections %}
+      <h3 class="sp-section">{{ section.name }}</h3>
+      <ul class="sp-items">{% for file in section.items %}{% include "board/_me_material.html" %}{% endfor %}</ul>
+    {% endfor %}
+  </details>
+  {% endfor %}
+</section>
+{% endif %}
+
+<script>
+  // After ticking an item the page comes back at #f<id>: open the subject it is in.
+  if (location.hash) {
+    const item = document.getElementById(location.hash.slice(1));
+    const card = item && item.closest("details");
+    if (card) { card.open = true; item.scrollIntoView({block: "center"}); }
+  }
+</script>
+{% endblock %}

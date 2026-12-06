@@ -150,3 +150,45 @@ class ExtractTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MaterialTests(unittest.TestCase):
+    """Slides, videos and other links are listed for the Materials page without downloading."""
+
+    def test_link_keys(self):
+        self.assertTrue(ebooks.link_key("https://youtu.be/abc").startswith("link:"))
+        self.assertEqual(ebooks.link_key("https://youtu.be/abc"), ebooks.link_key("https://youtu.be/abc"))
+        self.assertIsNone(ebooks.link_key(f"{ebooks.BASE}/dashboard/subject/1/subject_material"))
+
+    def test_check_account_lists_slides_and_reads_tables(self):
+        import worker
+
+        fakes = {
+            "new_session": lambda: None,
+            "login": lambda session, email, password: None,
+            "list_subjects": lambda session: [{"id": 7, "name": "RL"}],
+            "section_counts": lambda session, subject_id: {4: 1, 5: 2},
+            "section_items": lambda session, subject_id, section: {
+                4: [{"title": "Lecture 1 video", "links": ["https://youtu.be/abc"]}],
+                5: [{"title": "Lecture 1", "links": [f"{ebooks.BASE}/storage/5/lec1.pptx"]},
+                    {"title": "Quiz", "links": [f"{ebooks.BASE}/storage/6/quiz.pdf"]}],
+            }[section],
+        }
+        originals = {name: getattr(ebooks, name) for name in fakes}
+        original_read = worker.read_file
+        try:
+            for name, fake in fakes.items():
+                setattr(ebooks, name, fake)
+            worker.read_file = lambda session, key, url, item, subject_id, section: {"key": key, "kind": "grades"}
+            sent = []
+            state = {"counts": {"7": {"4": 1, "5": 2}}, "known": set()}
+            worker.check_account({"email": "e", "password": "p"}, state, set(), lambda s, f: sent.append(f))
+            self.assertEqual(sent, [[]])  # counts unchanged: nothing opened
+
+            worker.check_account({"email": "e", "password": "p"}, state, set(),
+                                 lambda s, f: sent.append(f), full=True)
+            self.assertEqual(sorted(f["kind"] for f in sent[-1]), ["grades", "material", "material"])
+        finally:
+            for name, original in originals.items():
+                setattr(ebooks, name, original)
+            worker.read_file = original_read

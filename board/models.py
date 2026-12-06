@@ -277,6 +277,7 @@ class EbookFile(models.Model):
         GRADES = "grades", "Grades"
         SCHEDULE = "schedule", "Schedule"
         LIST = "list", "Other list"
+        MATERIAL = "material", "Material (slides, video, link)"
 
     key = models.CharField(max_length=120, unique=True, help_text="storage:<id>, gsheet:<id> or gdrive:<id>")
     subject = models.ForeignKey(EbookSubject, on_delete=models.CASCADE, related_name="files")
@@ -307,6 +308,20 @@ class StudentRecord(models.Model):
 
     def __str__(self):
         return f"{self.student_code} in {self.file}"
+
+
+class StudyMark(models.Model):
+    """A student ticked "done" on one lecture or file on their Materials page."""
+
+    student_code = models.CharField(max_length=9, db_index=True)
+    file = models.ForeignKey(EbookFile, on_delete=models.CASCADE, related_name="study_marks")
+    done_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["student_code", "file"], name="one_mark_per_file")]
+
+    def __str__(self):
+        return f"{self.student_code} done {self.file}"
 
 
 class LoginCode(models.Model):

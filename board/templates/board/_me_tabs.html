@@ -1,0 +1,4 @@
+<nav class="mb-tabs" aria-label="My Board pages">
+  <a href="{% url 'board:me' %}"{% if active == "week" %} aria-current="page"{% endif %}>My week &amp; grades</a>
+  <a href="{% url 'board:me_materials' %}"{% if active == "plan" %} aria-current="page"{% endif %}>Study plan</a>
+</nav>

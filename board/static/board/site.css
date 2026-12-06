@@ -293,3 +293,51 @@ main:has(.mb-head) { max-width: 60rem; }
 .mb-bar__avg { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--orange); z-index: 1; }
 .mb-grade__stats { display: block; font-size: 0.74rem; color: var(--muted); margin-bottom: 0.2rem; }
 .mb-grade__stats b.is-up { color: #3e6b1f; } .mb-grade__stats b.is-down { color: var(--orange); }
+
+/* My Board tabs and Study plan (/me/materials/) */
+.mb-tabs { display: flex; gap: 0.3rem; margin: -0.4rem 0 1.2rem; border-bottom: 1px solid var(--line); }
+.mb-tabs a { padding: 0.5rem 0.9rem; font-weight: 600; font-size: 0.92rem; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.mb-tabs a[aria-current="page"] { color: var(--navy); border-bottom-color: var(--orange); }
+.mb-empty { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 1rem 1.2rem; color: var(--muted); }
+
+.sp-bar { display: block; height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
+.sp-bar > span { display: block; height: 100%; background: var(--green); border-radius: 99px; }
+.sp-total { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 0.9rem 1.1rem; margin-bottom: 1.4rem; }
+.sp-total__text { display: flex; align-items: baseline; gap: 0.4rem; margin-bottom: 0.5rem; color: var(--muted); }
+.sp-total__text strong { font-size: 1.5rem; color: var(--navy); }
+.sp-total__text span { margin-left: auto; font-weight: 700; color: var(--navy); }
+
+.sp-tag { font-size: 0.74rem; font-weight: 700; color: var(--navy); background: #e8eef8; border-radius: 999px; padding: 0.1rem 0.55rem; white-space: nowrap; }
+.sp-tag.is-soon { color: #fff; background: var(--orange); }
+.sp-tag.is-done { color: #fff; background: var(--green); }
+
+.sp-today { display: grid; gap: 0.7rem; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); }
+.sp-today__subject { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 0.8rem 1rem; border-top: 3px solid var(--orange); }
+.sp-today__head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.3rem; color: var(--navy); }
+
+.sp-card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); margin-bottom: 0.7rem; padding: 0.2rem 1rem 0.6rem; }
+.sp-card > summary { list-style: none; cursor: pointer; padding: 0.7rem 0 0.3rem; }
+.sp-card > summary::-webkit-details-marker { display: none; }
+.sp-card__top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.45rem; color: var(--navy); }
+.sp-card__top strong::before { content: "▸ "; color: var(--muted); }
+.sp-card[open] .sp-card__top strong::before { content: "▾ "; }
+.sp-card__count { font-weight: 700; font-size: 0.9rem; color: var(--muted); }
+.sp-card__meta { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; margin-top: 0.45rem; font-size: 0.82rem; color: var(--muted); }
+.sp-pace { color: var(--orange); font-weight: 600; }
+.sp-section { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 0.9rem 0 0.2rem; }
+
+.sp-items { list-style: none; margin: 0; padding: 0; }
+.sp-item { display: flex; align-items: center; gap: 0.6rem; padding: 0.4rem 0; border-top: 1px solid var(--line); }
+.sp-items .sp-item:first-child { border-top: 0; }
+.sp-item form { margin: 0; display: flex; }
+.sp-item a { flex: 1; min-width: 0; color: var(--ink); text-decoration: none; font-weight: 500; overflow-wrap: anywhere; }
+.sp-item a:hover { color: var(--navy); text-decoration: underline; }
+.sp-item.is-done a { color: var(--muted); text-decoration: line-through; font-weight: 400; }
+.sp-check { width: 1.6rem; height: 1.6rem; flex: none; border: 2px solid #b9c3d3; border-radius: 7px; background: #fff; color: #fff; font-weight: 800; font-size: 0.95rem; line-height: 1; cursor: pointer; padding: 0; }
+.sp-check:hover { border-color: var(--green); }
+.sp-check[aria-pressed="true"] { background: var(--green); border-color: var(--green); }
+.sp-type { flex: none; font-size: 0.7rem; font-weight: 700; color: var(--muted); background: var(--page); border: 1px solid var(--line); border-radius: 6px; padding: 0.05rem 0.4rem; }
+@media (max-width: 560px) {
+  .sp-today { grid-template-columns: 1fr; }
+  .sp-check { width: 1.9rem; height: 1.9rem; }
+}

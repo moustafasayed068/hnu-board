@@ -42,6 +42,10 @@ workflow only runs the worker tests by hand now.
    It runs only while the PC is on and you are signed in. To check: Task Scheduler → "HNU e-books worker".
    To stop: `schtasks /delete /tn "HNU e-books worker" /f`.
 
+**Study plan:** the worker also lists slides, videos and links (kind "material") for `/me/materials/`
+without downloading them. Files from before this feature were skipped, so run once by hand:
+`.venv\Scripts\python ebooks-worker\worker.py --full` (opens every section, not only changed ones).
+
 ## Timetable and exam dates
 
 The weekly grid and the exam dates on My Board come from a JSON file per level + program in

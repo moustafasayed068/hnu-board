@@ -15,11 +15,14 @@ from django import forms
 from django.conf import settings
 from django.core.mail import send_mail
 from django.db.models import Max
+from django.http import Http404
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
-from .models import EbookSubject, LoginCode, StudentRecord
+from .materials import can_mark, materials_page
+from .models import EbookSubject, LoginCode, StudentRecord, StudyMark
 from .my_board import build_page
 
 SESSION_KEY = "my_board_code"
@@ -150,3 +153,25 @@ def me_verify(request):
 def me_logout(request):
     request.session.flush()
     return redirect("board:list")
+
+
+@require_safe
+def me_materials(request):
+    code = logged_in_code(request)
+    if not code:
+        return redirect("board:me_login")
+    return render(request, "board/me_materials.html", {"student_code": code, **materials_page(code)})
+
+
+@require_POST
+def me_mark(request, file_id):
+    """Tick or untick one item as studied. The student's only write on the site (owner-approved)."""
+    code = logged_in_code(request)
+    if not code:
+        return redirect("board:me_login")
+    if not can_mark(code, file_id):
+        raise Http404
+    mark, created = StudyMark.objects.get_or_create(student_code=code, file_id=file_id)
+    if not created:
+        mark.delete()
+    return redirect(f"{reverse('board:me_materials')}#f{file_id}")

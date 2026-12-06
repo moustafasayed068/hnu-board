@@ -58,6 +58,9 @@ Approved by the owner on 5 Dec 2026 (see `PLAN.md`, "My Board"). It lifts three 
   (same `INGEST_TOKEN`; empty = 404).
 - A student login for `/me/` only (`board/me.py`): code + university email + emailed one-time code, kept in
   the session. No student user accounts; the rest of the site stays public and account-free.
+- A Study plan page `/me/materials/` lists the student's lectures and files from the platform with a "done"
+  tick: `POST /me/materials/<id>/done/` (logged-in student, CSRF) stores a `StudyMark`. Approved 6 Dec 2026;
+  it is the only write a student can make.
 Grades are personal: only the logged-in student sees their rows, the e-books models are superuser-only in
 the admin, and `/backup` excludes them. Don't add other endpoints or dependencies on the back of this.
 
