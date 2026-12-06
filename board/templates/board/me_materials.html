@@ -28,16 +28,16 @@
 
 <section class="mb-block">
   <h2>Today</h2>
-  <div class="sp-today">
-  {% for card in cards %}{% if card.today %}
-    <div class="sp-today__subject">
-      <div class="sp-today__head">
-        <strong>{{ card.title|default:card.subject.name }}</strong>
-        {% if card.final %}<span class="sp-tag{% if card.days_left <= 7 %} is-soon{% endif %}">Final in {{ card.days_left }} day{{ card.days_left|pluralize }}</span>{% endif %}
-      </div>
-      <ul class="sp-items">{% for file in card.today %}{% include "board/_me_material.html" %}{% endfor %}</ul>
-    </div>
-  {% endif %}{% empty %}{% endfor %}
+  <div class="sp-day">
+    {% if goal %}
+      <p class="sp-day__goal">
+        {% if today_done >= goal %}<strong>Done for today ✓</strong> Come back tomorrow, or keep going below.
+        {% else %}<strong>{{ today_done }} / {{ goal }}</strong> done today. {{ goal }} a day finishes every subject 3 days before its final.{% endif %}
+      </p>
+      <ul class="sp-items">{% for file in today_list %}{% include "board/_me_material.html" with show_subject=True %}{% endfor %}</ul>
+    {% else %}
+      <p class="sp-day__goal">{% if total and done == total %}<strong>Everything is done ✓</strong> Time to revise.{% else %}No final exam dates for your subjects yet, so there is no daily plan. Tick items as you study.{% endif %}</p>
+    {% endif %}
   </div>
 </section>
 
@@ -55,7 +55,7 @@
         {% if card.percent == 100 %}<span class="sp-tag is-done">All done ✓</span>{% endif %}
         {% if card.practical %}<span>Practical {{ card.practical.date|date:"D j M" }}</span>{% endif %}
         {% if card.final %}<span>Final {{ card.final.date|date:"D j M" }} · {{ card.days_left }} day{{ card.days_left|pluralize }}</span>{% endif %}
-        {% if card.pace %}<span class="sp-pace">{{ card.pace }} a day to finish 3 days before the final</span>{% endif %}
+        {% if card.finish_by and card.percent < 100 %}<span class="sp-pace">Finish by {{ card.finish_by|date:"D j M" }}</span>{% endif %}
       </div>
     </summary>
     {% for section in card.sections %}

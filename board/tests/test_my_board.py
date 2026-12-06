@@ -371,6 +371,8 @@ class StudyPlanTests(BoardTestCase):
         cls.lecture10 = add(mine, "storage:10", "Lecture 10")
         cls.lecture2 = add(mine, "storage:12", "Lecture 2")
         add(mine, "link:13", "Lecture 2 video", url="https://youtu.be/abc")
+        add(mine, "link:16", "Online Lecture Link", url="https://us05web.zoom.us/j/1")
+        add(mine, "storage:17", "Assignment 4", url="https://e-books.hnu.edu.eg/storage/17/a4.pdf")
         grades = add(mine, "storage:14", "Midterm Grades", kind="grades")
         StudentRecord.objects.create(file=grades, student_code=CODE, cells=[["ID", CODE], ["Score[20]", "17"]])
         cls.foreign = add(other, "storage:15", "Not my subject")
@@ -390,8 +392,9 @@ class StudyPlanTests(BoardTestCase):
         self.assertContains(page, 'rel="noopener noreferrer"')
         self.assertNotContains(page, "Midterm Grades")
         self.assertNotContains(page, "Not my subject")
-        self.assertContains(page, "Final in 5 days")
-        self.assertContains(page, "2 a day")  # 3 items over 5 - 3 revision days
+        self.assertNotContains(page, "Online Lecture Link")  # a past online session, not material
+        self.assertNotContains(page, "Assignment 4")
+        self.assertContains(page, "0 / 2</strong> done today")  # 3 items over 5 - 3 revision days
 
     def test_tick_and_untick(self):
         from board.models import StudyMark
@@ -400,7 +403,9 @@ class StudyPlanTests(BoardTestCase):
         self.assertRedirects(response, reverse("board:me_materials") + f"#f{self.lecture2.pk}",
                              fetch_redirect_response=False)
         self.assertTrue(StudyMark.objects.filter(student_code=CODE, file=self.lecture2).exists())
-        self.assertContains(self.client.get(reverse("board:me_materials")), "1</strong> of 3 done")
+        page = self.client.get(reverse("board:me_materials"))
+        self.assertContains(page, "1</strong> of 3 done")
+        self.assertContains(page, "1 / 2</strong>")  # ticked today counts toward today's goal
         self.client.post(url)
         self.assertFalse(StudyMark.objects.exists())
 
@@ -411,3 +416,16 @@ class StudyPlanTests(BoardTestCase):
         self.client.logout()
         response = self.client.post(reverse("board:me_mark", args=[self.lecture2.pk]))
         self.assertRedirects(response, reverse("board:me_login"))
+
+
+class DailyGoalTests(BoardTestCase):
+    def test_nearest_final_sets_the_pace(self):
+        from datetime import date
+
+        from board.materials import daily_goal
+        today = date(2026, 12, 6)
+        # 10 items due in 13 study days, then 30 more by 27 study days: 40/27 -> 2 a day
+        self.assertEqual(daily_goal([(date(2026, 12, 22), 10), (date(2027, 1, 5), 30)], today), 2)
+        # a close final with a lot left forces a faster pace
+        self.assertEqual(daily_goal([(date(2026, 12, 13), 12), (date(2027, 1, 5), 4)], today), 3)
+        self.assertEqual(daily_goal([], today), 0)

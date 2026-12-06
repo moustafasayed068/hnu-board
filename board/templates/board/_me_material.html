@@ -4,5 +4,6 @@
             title="{% if file.done_at %}Mark as not done{% else %}Mark as done{% endif %}">{% if file.done_at %}✓{% endif %}</button>
   </form>
   <a href="{{ file.url }}" target="_blank" rel="noopener noreferrer" dir="auto">{{ file.title }}</a>
+  {% if show_subject %}<span class="sp-subject">{{ file.subject_title }}</span>{% endif %}
   <span class="sp-type">{{ file.link_type }}</span>
 </li>
