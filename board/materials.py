@@ -33,6 +33,8 @@ def link_type(url):
         return "Video"
     if "docs.google.com/spreadsheets" in url or "forms.gle" in url or "docs.google.com/forms" in url:
         return "Form"  # registration sheets and submission forms
+    if "drive.google.com/drive/folders" in url:
+        return "Folder"
     if "docs.google.com" in url or "drive.google.com" in url:
         return "Google"
     extension = url.rsplit(".", 1)[-1] if "/storage/" in url else ""
@@ -43,7 +45,7 @@ def link_type(url):
 
 # Things to study are files and recordings. Online-lecture links, forms, registration sheets,
 # assignments and quizzes were for a date that has passed, so they stay off the plan.
-STUDY_TYPES = {"PDF", "Slides", "Word", "Video", "Notebook", "Code", "ZIP", "Google"}
+STUDY_TYPES = {"PDF", "Slides", "Word", "Video", "Notebook", "Code", "ZIP", "Google", "Folder"}
 NOT_STUDY_TITLE = re.compile(
     r"assign|registration|register|task|quiz|online|zoom|meet|teams|\blink|form|deadline|submi|"
     r"grade|idea|team|تسليم|تكليف|تسجيل|رابط|لينك|كويز|اسايمنت|درجات",

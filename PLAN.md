@@ -432,6 +432,8 @@ e-books platform (`e-books.hnu.edu.eg`) as PDFs, Excel files and Google Sheets; 
   from the day the link was posted. A session is over two hours after its time, or at 4 PM (end of the teaching day)
   when no time is written; with no day written, a link posted before 4 PM is for that day, later for the next.
   Copies (same subject, day and time) show once. The list is folded, showing the count and the next one. Titles with "permanent"/"weekly" stay as "Every week" links.
+- **Items not on the platform** (e.g. RL sections on the TA's Google Drive): list them in a JSON file in
+  `board/materials_extra/` and run `python manage.py load_materials <file>` (safe to run again).
 - **Who uses it:** Admin → Login codes (superuser-only, view only) lists every code request with the
   student's name and whether they logged in, plus codes from levels not covered yet (one row per student,
   no email sent), so the owner knows which level + program to add an account for next.

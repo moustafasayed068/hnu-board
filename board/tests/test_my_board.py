@@ -1,3 +1,4 @@
+import io
 import json
 import re
 from datetime import timedelta
@@ -531,3 +532,19 @@ class SlotColumnsTests(BoardTestCase):
         self.assertEqual(self.columns([["Data Wrangling - Quiz Schedule", "Mon"], ["Page 2 of 20", "C5 1:00 PM 1:15 PM"]]),
                          {"day": "Mon", "time": "1:00 PM", "place": "C5", "ta": "", "round": ""})
         self.assertEqual(self.columns([["Day", "Mon"], ["Time", "10:20"], ["TA", "يوسف"]])["time"], "10:20 AM")
+
+
+class LoadMaterialsTests(BoardTestCase):
+    def test_drive_folders_are_added_once(self):
+        from django.core.management import call_command
+        EbookSubject.objects.create(subject_id=67451, name="تعزيز التعلم")
+        path = "board/materials_extra/rl_sections_fall2026.json"
+        call_command("load_materials", path, stdout=io.StringIO())
+        call_command("load_materials", path, stdout=io.StringIO())
+        files = EbookFile.objects.filter(key__startswith="manual:")
+        self.assertEqual(files.count(), 9)
+        from board.materials import is_study_item, link_type
+        file = files.get(title="Section 1")
+        file.link_type = link_type(file.url)
+        self.assertEqual(file.link_type, "Folder")
+        self.assertTrue(is_study_item(file))
