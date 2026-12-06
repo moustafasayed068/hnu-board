@@ -112,6 +112,9 @@ def run(dry_run=False, full=False):
     else:
         raw = board_request("GET", "/ingest/ebooks/state/")
         state = {"counts": raw["counts"], "known": set(raw["known"])}
+        if raw.get("full") and not full:
+            print("board asks for a full scan (first run with the Study plan)", flush=True)
+            full = True
 
     failed, already_done = 0, set()
     for number, account in enumerate(accounts, 1):

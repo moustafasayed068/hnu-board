@@ -39,6 +39,15 @@ class EbooksIngestTests(BoardTestCase):
         self.assertEqual(self.client.get(reverse("board:ebooks_state")).status_code, 403)
         self.assertFalse(EbookFile.objects.exists())
 
+    def test_state_asks_for_a_full_scan_until_materials_exist(self):
+        state = lambda: self.client.get(reverse("board:ebooks_state"), headers={"X-Ingest-Token": TOKEN}).json()
+        self.assertFalse(state()["full"])  # nothing stored yet: a normal run reads everything anyway
+        self.post({"subjects": [{"id": 1, "name": "RL", "counts": {"5": 1}}], "files": [grades_file()]})
+        self.assertTrue(state()["full"])
+        self.post({"files": [{"key": "link:1", "subject_id": 1, "section": 4, "title": "Video",
+                              "url": "https://youtu.be/abc", "kind": "material", "records": []}]})
+        self.assertFalse(state()["full"])
+
     @override_settings(INGEST_TOKEN="")
     def test_switched_off_without_token(self):
         self.assertEqual(self.post({}, token="").status_code, 404)
@@ -54,7 +63,7 @@ class EbooksIngestTests(BoardTestCase):
         self.assertEqual(StudentRecord.objects.get(student_code=CODE).cells[1], ["Score[20]", "17.33"])
 
         state = self.client.get(reverse("board:ebooks_state"), headers={"X-Ingest-Token": TOKEN}).json()
-        self.assertEqual(state, {"counts": {"67451": {"5": 29, "2": 6}}, "known": ["storage:37219"]})
+        self.assertEqual(state, {"counts": {"67451": {"5": 29, "2": 6}}, "known": ["storage:37219"], "full": True})
 
     def test_same_file_is_saved_once(self):
         self.post({"files": [grades_file()]})

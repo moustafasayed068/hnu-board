@@ -29,7 +29,9 @@ def ebooks_state(request):
         return JsonResponse({"error": "forbidden"}, status=403)
     counts = {str(s.subject_id): s.counts for s in EbookSubject.objects.all()}
     known = list(EbookFile.objects.values_list("key", flat=True))
-    return JsonResponse({"counts": counts, "known": known})
+    # No material listed yet (first run after the Study plan was added): ask for a full scan once.
+    full = bool(counts) and not EbookFile.objects.filter(kind=EbookFile.Kind.MATERIAL).exists()
+    return JsonResponse({"counts": counts, "known": known, "full": full})
 
 
 @csrf_exempt  # called by the worker, not a browser; the token replaces CSRF protection

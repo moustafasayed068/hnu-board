@@ -43,8 +43,8 @@ workflow only runs the worker tests by hand now.
    To stop: `schtasks /delete /tn "HNU e-books worker" /f`.
 
 **Study plan:** the worker also lists slides, videos and links (kind "material") for `/me/materials/`
-without downloading them. Files from before this feature were skipped, so run once by hand:
-`.venv\Scripts\python ebooks-worker\worker.py --full` (opens every section, not only changed ones).
+without downloading them. On the first run after this was added, the board asks the worker for a full scan
+(every section, not only changed ones) so older slides are listed too. `--full` forces one by hand.
 
 ## Timetable and exam dates
 
