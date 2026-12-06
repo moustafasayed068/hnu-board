@@ -395,7 +395,7 @@ class StudyPlanTests(BoardTestCase):
         self.assertNotContains(page, "Not my subject")
         self.assertNotContains(page, 'dir="auto">Online Lecture Link</a>')  # under Online lectures, not to study
         self.assertNotContains(page, "Assignment 4")
-        self.assertContains(page, "0 / 2</strong> done today")  # 3 items over 5 - 3 revision days
+        self.assertContains(page, "0 / 1</strong> done today")  # 2 lectures over 5 - 3 revision days (the video is extra)
 
     def test_tick_and_untick(self):
         from board.models import StudyMark
@@ -405,8 +405,8 @@ class StudyPlanTests(BoardTestCase):
                              fetch_redirect_response=False)
         self.assertTrue(StudyMark.objects.filter(student_code=CODE, file=self.lecture2).exists())
         page = self.client.get(reverse("board:me_materials"))
-        self.assertContains(page, "1</strong> of 3 done")
-        self.assertContains(page, "1 / 2</strong>")  # ticked today counts toward today's goal
+        self.assertContains(page, "1</strong> of 2 done")
+        self.assertContains(page, "Done for today")  # ticked today counts toward today's goal
         self.client.post(url)
         self.assertFalse(StudyMark.objects.exists())
 
@@ -548,3 +548,27 @@ class LoadMaterialsTests(BoardTestCase):
         file.link_type = link_type(file.url)
         self.assertEqual(file.link_type, "Folder")
         self.assertTrue(is_study_item(file))
+
+
+class GroupingTests(BoardTestCase):
+    def test_titles_go_to_our_own_groups(self):
+        from types import SimpleNamespace
+
+        from board.materials import group_of, natural_key
+
+        def group(title, kind="PDF"):
+            return group_of(SimpleNamespace(title=title, link_type=kind))
+
+        self.assertEqual(group("Chapter 5 Numerical Example"), "Lectures")
+        self.assertEqual(group("lecture 4 , 5, and 6", "Slides"), "Lectures")
+        self.assertEqual(group("الاسبوع الثالث و الرابع", "Slides"), "Lectures")
+        self.assertEqual(group("Section #4", "ZIP"), "Sections")
+        self.assertEqual(group("sec nifi", "Slides"), "Sections")
+        self.assertEqual(group("Section 1", "Folder"), "Sections")
+        self.assertEqual(group("lecture 3 recording 5-1-0-2026", "Folder"), "Recordings")
+        self.assertEqual(group("lecture 3 code 5-1-0-2026", "Code"), "Code")
+        self.assertEqual(group("all spark sections code", "ZIP"), "Code")
+        self.assertEqual(group("Learning Spark"), "References & extras")
+        self.assertEqual(group("اجابات الميدترم", "Google"), "References & extras")
+        titles = ["الاسبوع الخامس", "الاسبوع الاول", "الاسبوع الثاني"]
+        self.assertEqual(sorted(titles, key=natural_key), ["الاسبوع الاول", "الاسبوع الثاني", "الاسبوع الخامس"])

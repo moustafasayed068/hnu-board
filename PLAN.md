@@ -423,9 +423,9 @@ e-books platform (`e-books.hnu.edu.eg`) as PDFs, Excel files and Google Sheets; 
   (the worker lists slides and links as kind "material" without downloading them; grade and schedule files
   stay on My Board), opened straight from the page. A tick per item (`StudyMark`, `POST /me/materials/<id>/done/`,
   owner-approved 6 Dec 2026) makes it a tracker. Only things to study are listed: files and recordings, not online-lecture
-  links, forms, assignments or quizzes (their date has passed). Subjects are sorted by their final exam. "Today"
+  links, forms, assignments or quizzes (their date has passed). Items are grouped by title, not by the platform's sections: Lectures, Sections, then Recordings, Code and References & extras (shown, but not counted in progress or the plan). Subjects are sorted by their final exam. "Today"
   is one short list: the fewest items a day that finish every subject 3 days before its final, taken from the
-  subject with the nearest final first, lectures first (`daily_goal`, `todays_items` in `board/materials.py`). While no material is stored, `/ingest/ebooks/state/` returns `"full": true` and the worker
+  subject with the nearest final first, lecture 1, section 1, lecture 2... (`daily_goal`, `todays_items` in `board/materials.py`). While no material is stored, `/ingest/ebooks/state/` returns `"full": true` and the worker
   opens every section once, so files seen before are listed too.
 - **Online lectures (My Board and Study plan):** Teams/Zoom/Meet links are not study items. Their day is read
   from the card's title and text (`EbookFile.note`): a date, "tomorrow"/"بكرة", "today" or a weekday, counted

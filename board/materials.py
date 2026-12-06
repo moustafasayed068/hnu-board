@@ -16,14 +16,36 @@ from .my_board import DAY_LOOKUP, TIME, WEEKDAY_NUMBER, dates_in, short_names, s
 
 REVISION_DAYS = 3  # the plan aims to finish new material this many days before the final
 
-SECTION_NAMES = {
-    5: "Lectures & sections",
-    2: "Interactive content",
-    4: "Videos",
-    1: "Books",
-    3: "References",
-}
-SECTION_ORDER = list(SECTION_NAMES)  # lectures first: the plan suggests them before the rest
+# Our own groups, from the item's title and type (the platform's sections are mixed up).
+# The first rule that matches wins; Lectures and Sections are the plan, the rest are extras.
+GROUPS = [
+    ("Recordings", re.compile(r"record|video|تسجيل|فيديو", re.I), {"Video"}),
+    ("Code", re.compile(r"\bcode\b|notebook|كود", re.I), {"Code", "Notebook"}),
+    ("Sections", re.compile(r"\bsec(tion)?s?\b|\blab\b|tutorial|سكشن|سيكشن", re.I), set()),
+    ("Lectures", re.compile(r"\blec(ture)?s?\b|chapter|\bch\b|\bweek|محاضر|الاسبوع|الأسبوع|شابتر", re.I), set()),
+]
+PLAN_GROUPS = ("Lectures", "Sections")
+GROUP_ORDER = ["Lectures", "Sections", "Recordings", "Code", "References & extras"]
+ARABIC_ORDINALS = {"الاول": 1, "الأول": 1, "الثاني": 2, "الثالث": 3, "الرابع": 4, "الخامس": 5, "السادس": 6,
+                   "السابع": 7, "الثامن": 8, "التاسع": 9, "العاشر": 10, "الحادي": 11}
+
+
+def group_of(file):
+    for name, words, types in GROUPS:
+        if file.link_type in types or words.search(file.title):
+            return name
+    return "References & extras"
+
+
+def number_in(title):
+    """The first number in a title ("Lecture 2 and 3" -> 2, "الاسبوع الثالث" -> 3), else None."""
+    found = re.search(r"\d+", title)
+    if found:
+        return int(found.group())
+    for word in title.split():
+        if word in ARABIC_ORDINALS:
+            return ARABIC_ORDINALS[word]
+    return None
 
 
 def link_type(url):
@@ -150,8 +172,9 @@ def is_study_item(file):
 
 
 def natural_key(title):
-    """'Lecture 2' before 'Lecture 10'."""
-    return [int(part) if part.isdigit() else part.lower() for part in re.split(r"(\d+)", title)]
+    """'Lecture 2' before 'Lecture 10'; 'الاسبوع الثاني' before 'الاسبوع الثالث'."""
+    number = number_in(title)
+    return (number is None, number or 0, [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", title)])
 
 
 def student_subjects(code, profile):
@@ -234,22 +257,27 @@ def materials_page(code):
         files = files_by_subject.get(subject.pk, [])
         if not files:
             continue
-        sections = []
-        numbers = {f.section for f in files}
-        for number in sorted(numbers, key=lambda n: SECTION_ORDER.index(n) if n in SECTION_ORDER else 99):
-            items = sorted((f for f in files if f.section == number), key=lambda f: natural_key(f.title))
-            sections.append({"name": SECTION_NAMES.get(number, "Other"), "items": items})
-        finished = sum(1 for f in files if f.done_at)
+        groups = {}
+        for file in files:
+            file.group = group_of(file)
+            groups.setdefault(file.group, []).append(file)
+        sections = [{"name": name, "items": sorted(groups[name], key=lambda f: natural_key(f.title)),
+                     "extra": name not in PLAN_GROUPS} for name in GROUP_ORDER if name in groups]
+        planned_files = [f for f in files if f.group in PLAN_GROUPS]
+        # Study in step: lecture 1, section 1, lecture 2, section 2...
+        todo = sorted((f for f in planned_files if not f.done_at),
+                      key=lambda f: (natural_key(f.title)[:2], f.group != "Lectures"))
+        finished = sum(1 for f in planned_files if f.done_at)
         course_exams = exams.get(subject.course.code, {}) if subject.course_id else {}
         final = course_exams.get(ExamSlot.Kind.FINAL)
         cards.append({
             "subject": subject,
             "title": names.get(subject.course.code) if subject.course_id else None,
             "sections": sections,
-            "todo": [f for section in sections for f in section["items"] if not f.done_at],
+            "todo": todo,
             "done": finished,
-            "total": len(files),
-            "percent": round(100 * finished / len(files)),
+            "total": len(planned_files),
+            "percent": round(100 * finished / len(planned_files)) if planned_files else 0,
             "final": final,
             "finish_by": final.date - timedelta(days=REVISION_DAYS) if final else None,
             "practical": course_exams.get(ExamSlot.Kind.PRACTICAL),
@@ -261,7 +289,7 @@ def materials_page(code):
 
     done_today = []
     for card in cards:
-        card["done_today"] = [f for s in card["sections"] for f in s["items"]
+        card["done_today"] = [f for s in card["sections"] if not s["extra"] for f in s["items"]
                               if f.done_at and timezone.localdate(f.done_at) == today]
         for file in card["done_today"]:
             file.subject_title = card["title"] or card["subject"].name

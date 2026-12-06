@@ -397,3 +397,7 @@ main:has(.mb-head) { max-width: 60rem; }
 .qs-subject a { font-size: 0.8rem; color: var(--muted); }
 .qs-day strong { color: #8a5a00; }
 .qs-source { display: block; font-size: 0.72rem; color: var(--muted); }
+.sp-section span { font-weight: 700; color: var(--navy); margin-left: 0.2rem; }
+.sp-section small { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 0.4rem; }
+.sp-section.is-extra { border-top: 1px dashed var(--line); padding-top: 0.8rem; }
+.sp-items + .sp-section { margin-top: 1.1rem; }

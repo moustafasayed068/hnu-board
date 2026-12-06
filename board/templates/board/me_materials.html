@@ -61,7 +61,7 @@
       </div>
     </summary>
     {% for section in card.sections %}
-      <h3 class="sp-section">{{ section.name }}</h3>
+      <h3 class="sp-section{% if section.extra %} is-extra{% endif %}">{{ section.name }} <span>{{ section.items|length }}</span>{% if section.extra %} <small>not counted in the plan</small>{% endif %}</h3>
       <ul class="sp-items">{% for file in section.items %}{% include "board/_me_material.html" %}{% endfor %}</ul>
     {% endfor %}
   </details>
