@@ -392,7 +392,7 @@ class StudyPlanTests(BoardTestCase):
         self.assertContains(page, 'rel="noopener noreferrer"')
         self.assertNotContains(page, "Midterm Grades")
         self.assertNotContains(page, "Not my subject")
-        self.assertNotContains(page, "Online Lecture Link")  # a past online session, not material
+        self.assertNotContains(page, 'dir="auto">Online Lecture Link</a>')  # under Online lectures, not to study
         self.assertNotContains(page, "Assignment 4")
         self.assertContains(page, "0 / 2</strong> done today")  # 3 items over 5 - 3 revision days
 
@@ -429,3 +429,49 @@ class DailyGoalTests(BoardTestCase):
         # a close final with a lot left forces a faster pace
         self.assertEqual(daily_goal([(date(2026, 12, 13), 12), (date(2027, 1, 5), 4)], today), 3)
         self.assertEqual(daily_goal([], today), 0)
+
+
+class OnlineLectureTests(BoardTestCase):
+    """Online-lecture links show until their day has passed, then disappear."""
+
+    def test_day_is_read_from_title_and_note(self):
+        from datetime import date, time
+
+        from board.materials import session_date, session_time
+        posted = date(2026, 12, 6)  # a Sunday
+        self.assertEqual(session_date("Lecture 5 online tomorrow", posted), date(2026, 12, 7))
+        self.assertEqual(session_date("محاضرة اونلاين بكرة الساعة ٨", posted), date(2026, 12, 7))
+        self.assertEqual(session_date("Online lecture on Wednesday", posted), date(2026, 12, 9))
+        self.assertEqual(session_date("محاضرة يوم الخميس", posted), date(2026, 12, 10))
+        self.assertEqual(session_date("Online lecture 13/12", posted), date(2026, 12, 13))
+        self.assertIsNone(session_date("Online Lecture Link", posted))
+        self.assertEqual(session_time("at 8:00 PM"), time(20, 0))
+        self.assertEqual(session_time("الساعة ٨:٣٠ م"), time(20, 30))
+
+    def test_page_shows_coming_and_permanent_links_only(self):
+        subject = EbookSubject.objects.create(subject_id=1, name="RL")
+        StudentRecord.objects.create(
+            file=EbookFile.objects.create(key="storage:1", subject=subject, section=5, title="Midterm Grades",
+                                          url="https://e-books.hnu.edu.eg/storage/1/g.pdf", kind="grades"),
+            student_code=CODE, cells=[["ID", CODE]])
+        today = timezone.localdate()
+
+        def link(key, title, note="", days_ago=0):
+            file = EbookFile.objects.create(key=key, subject=subject, section=4, title=title, note=note,
+                                            url=f"https://teams.microsoft.com/l/{key}", kind="material")
+            EbookFile.objects.filter(pk=file.pk).update(found_at=timezone.now() - timedelta(days=days_ago))
+
+        link("link:1", "Online lecture tomorrow")
+        link("link:2", "Online lecture", note=f"{(today - timedelta(days=2)):%d/%m}")  # its day has passed
+        link("link:3", "Lecture link", days_ago=5)  # no day written, posted long ago
+        link("link:4", "(Permanent )Online Lecture Link", days_ago=30)
+        session = self.client.session
+        session["my_board_code"] = CODE
+        session.save()
+        for url in (reverse("board:me_materials"), reverse("board:me")):
+            page = self.client.get(url)
+            self.assertContains(page, "Tomorrow")
+            self.assertContains(page, "teams.microsoft.com/l/link:1")
+            self.assertNotContains(page, "teams.microsoft.com/l/link:2")
+            self.assertNotContains(page, "teams.microsoft.com/l/link:3")
+            self.assertContains(page, "Every week")

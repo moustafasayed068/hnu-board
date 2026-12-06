@@ -21,7 +21,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
-from .materials import can_mark, materials_page
+from .materials import can_mark, materials_page, online_for
 from .models import EbookSubject, LoginCode, StudentRecord, StudyMark
 from .my_board import build_page
 
@@ -80,7 +80,8 @@ def my_board(request):
         return redirect("board:me_login")
     page = build_page(code)
     checked = EbookSubject.objects.aggregate(last=Max("checked_at"))["last"]
-    return render(request, "board/me.html", {"student_code": code, "checked_at": checked, **page})
+    return render(request, "board/me.html", {"student_code": code, "checked_at": checked, **page,
+                                             **online_for(code)})
 
 
 @require_http_methods(["GET", "POST"])

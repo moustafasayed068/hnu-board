@@ -1,0 +1,30 @@
+{% if online or permanent_online %}
+<section class="mb-block">
+  <h2>Online lectures</h2>
+  <div class="ol-list">
+    {% for file in online %}
+    <div class="ol-item{% if file.is_today %} is-today{% endif %}">
+      <div class="ol-when">
+        {% if not file.day_known %}New
+        {% elif file.is_today %}Today
+        {% elif file.is_tomorrow %}Tomorrow
+        {% else %}{{ file.session_day|date:"D j M" }}{% endif %}
+        {% if file.session_time %}<span>{{ file.session_time|time:"g:i A" }}</span>{% endif %}
+      </div>
+      <div class="ol-what">
+        <strong>{{ file.subject_title }}</strong>
+        <span dir="auto">{{ file.title }}</span>
+      </div>
+      <a class="ol-join" href="{{ file.url }}" target="_blank" rel="noopener noreferrer">Join</a>
+    </div>
+    {% endfor %}
+    {% for file in permanent_online %}
+    <div class="ol-item is-permanent">
+      <div class="ol-when">Every week</div>
+      <div class="ol-what"><strong>{{ file.subject_title }}</strong><span dir="auto">{{ file.title }}</span></div>
+      <a class="ol-join" href="{{ file.url }}" target="_blank" rel="noopener noreferrer">Join</a>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}

@@ -285,6 +285,7 @@ class EbookFile(models.Model):
     title = models.CharField(max_length=200)
     url = models.URLField(max_length=500, validators=[validate_http_url])
     kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.LIST)
+    note = models.TextField(blank=True, help_text="The card's text on the platform (often the date of an online lecture).")
     is_hidden = models.BooleanField(default=False, help_text="Tick to hide it from students (wrong file, wrong data).")
     found_at = models.DateTimeField(auto_now_add=True)
 

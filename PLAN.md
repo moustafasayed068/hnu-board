@@ -427,6 +427,10 @@ e-books platform (`e-books.hnu.edu.eg`) as PDFs, Excel files and Google Sheets; 
   is one short list: the fewest items a day that finish every subject 3 days before its final, taken from the
   subject with the nearest final first, lectures first (`daily_goal`, `todays_items` in `board/materials.py`). While no material is stored, `/ingest/ebooks/state/` returns `"full": true` and the worker
   opens every section once, so files seen before are listed too.
+- **Online lectures (My Board and Study plan):** Teams/Zoom/Meet links are not study items. Their day is read
+  from the card's title and text (`EbookFile.note`): a date, "tomorrow"/"بكرة", "today" or a weekday, counted
+  from the day the link was posted. They show with a Join button until that day has passed; with no day written,
+  only the day they were posted and the next. Titles with "permanent"/"weekly" stay as "Every week" links.
 - **Who uses it:** Admin → Login codes (superuser-only, view only) lists every code request with the
   student's name and whether they logged in, plus codes from levels not covered yet (one row per student,
   no email sent), so the owner knows which level + program to add an account for next.

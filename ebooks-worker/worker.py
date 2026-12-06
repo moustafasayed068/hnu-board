@@ -70,7 +70,7 @@ def check_account(account, state, already_done, send, full=False):
 def material(key, url, item, subject_id, section):
     print(f"  listing {item['title']!r}", flush=True)
     return {"key": key, "subject_id": subject_id, "section": section, "title": item["title"],
-            "url": url, "kind": "material", "records": []}
+            "note": item.get("body", "")[:1000], "url": url, "kind": "material", "records": []}
 
 
 def read_file(session, key, url, item, subject_id, section):

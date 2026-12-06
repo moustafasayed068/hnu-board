@@ -17,6 +17,8 @@
 
 {% include "board/_me_tabs.html" with active="plan" %}
 
+{% include "board/_me_online.html" %}
+
 {% if not cards %}
 <p class="mb-empty">No lectures or files for your subjects yet. They appear here after the next check of the e-books platform.</p>
 {% else %}

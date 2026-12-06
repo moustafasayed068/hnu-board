@@ -113,6 +113,7 @@ def save_file(item, level, program):
     file = EbookFile.objects.create(
         key=key, subject=subject, section=int(item.get("section") or 0),
         title=str(item.get("title") or "File")[:200], url=url[:500], kind=kind,
+        note=str(item.get("note") or "")[:1000],
     )
     records = []
     for record in (item.get("records") or [])[:MAX_RECORDS]:
