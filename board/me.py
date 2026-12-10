@@ -27,6 +27,10 @@ from .my_board import build_page
 
 SESSION_KEY = "my_board_code"
 PENDING_KEY = "my_board_pending"
+NEXT_KEY = "my_board_next"
+# Pages a login can return to (?next=summaries from the "new section" card). A fixed list, so
+# ?next= can never send someone to another site.
+NEXT_PAGES = {"summaries": "board:me_summaries"}
 CODE_LIFETIME = timedelta(minutes=10)
 MAX_ATTEMPTS = 5
 MAX_CODES_PER_HOUR = 3
@@ -73,6 +77,16 @@ def logged_in_code(request):
     return request.session.get(SESSION_KEY)
 
 
+def remember_next(request, name):
+    """Remember which My Board page to open after login (only names in NEXT_PAGES)."""
+    if name in NEXT_PAGES:
+        request.session[NEXT_KEY] = name
+
+
+def after_login(request):
+    return redirect(NEXT_PAGES.get(request.session.pop(NEXT_KEY, None), "board:me"))
+
+
 @require_safe
 def my_board(request):
     code = logged_in_code(request)
@@ -86,8 +100,9 @@ def my_board(request):
 
 @require_http_methods(["GET", "POST"])
 def me_login(request):
+    remember_next(request, request.GET.get("next"))
     if logged_in_code(request):
-        return redirect("board:me")
+        return after_login(request)
     form = LoginForm(request.POST or None)
     context = {"form": form, "enabled": settings.MY_BOARD_ENABLED,
                "contact_url": settings.MY_BOARD_CONTACT_URL}
@@ -146,7 +161,7 @@ def me_verify(request):
             request.session.pop(PENDING_KEY, None)
             request.session[SESSION_KEY] = pending.student_code
             request.session.set_expiry(STAY_LOGGED_IN)
-            return redirect("board:me")
+            return after_login(request)
     return render(request, "board/me_verify.html", {"form": form, "email": pending.email})
 
 

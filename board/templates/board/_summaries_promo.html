@@ -1,0 +1,19 @@
+{% load static %}
+{% comment %}"New section: Summaries" card for visitors who are not logged in. Hidden until summaries-promo.js
+shows it, so without JavaScript nobody gets a card they can't close.{% endcomment %}
+<div class="promo" data-promo="summaries-v1" hidden>
+  <div class="promo__backdrop" data-promo-close></div>
+  <section class="promo__card" role="dialog" aria-modal="true" aria-labelledby="promo-title" dir="rtl" lang="ar">
+    <button type="button" class="promo__x" aria-label="إغلاق" data-promo-close>&times;</button>
+    <span class="promo__badge">قسم جديد</span>
+    <h2 id="promo-title">الملخصات وصلت My Board 📚</h2>
+    <p>شرح مفصّل لكل محاضرة بالعربي والمصطلحات بالإنجليزي، ومعاه أمثلة محلولة وكويز بالإجابات في آخر كل ملف.</p>
+    <ul class="promo__subjects" dir="ltr">
+      {% for title in promo.subjects %}<li>{{ title }}</li>{% endfor %}
+    </ul>
+    <p class="promo__meta"><strong>{{ promo.total }}</strong> ملف جاهز · مواد Data Science، المستوى الرابع</p>
+    <a class="promo__cta" href="{% url 'board:me_login' %}?next=summaries">سجّل دخولك وشوف الملخصات</a>
+    <button type="button" class="promo__later" data-promo-close>بعدين</button>
+  </section>
+</div>
+<script src="{% static 'board/summaries-promo.js' %}?v=1" defer></script>

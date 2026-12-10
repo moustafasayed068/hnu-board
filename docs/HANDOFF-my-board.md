@@ -47,3 +47,12 @@ PythonAnywhere Bash: `cd ~/hnu-board && git pull` → `python manage.py migrate`
 
 ## Next step
 لما ترجع: إمّا (أ) إضافة قسم/فرقة جديدة بالخطوات فوق، أو (ب) أي تحسين؛ ابدأ بقراءة `PLAN.md` → "My Board" والملف المعني، اعمل التعديل + test، وادي أوامر الـ deploy.
+
+## Summaries (11 Dec 2026)
+- `/me/summaries/`: one PDF per lecture/part for the DS level-4 subjects (RL, Spark, DW, KBM, IM, PS), behind the
+  My Board login. Files: `board/summary_files/<RL|Spark|DW|KBM|IM|PS>/`. Code: `board/summaries.py`.
+- **Add a summary:** put the PDF in its subject folder, named `<Subject> - Lecture 3 Topic.pdf` or
+  `<Subject> - Chapter 2 (Part 1) Topic.pdf`, commit, then on PythonAnywhere `git pull` + Reload. A new subject
+  also needs a line in `SUBJECTS`.
+- Visitors who aren't logged in get a "new section" card once per device. To show it again to everyone (e.g. a
+  new batch of summaries), change `data-promo="summaries-v1"` in `_summaries_promo.html` to `v2`.

@@ -61,6 +61,10 @@ Approved by the owner on 5 Dec 2026 (see `PLAN.md`, "My Board"). It lifts three 
 - A Study plan page `/me/materials/` lists the student's lectures and files from the platform with a "done"
   tick: `POST /me/materials/<id>/done/` (logged-in student, CSRF) stores a `StudyMark`. Approved 6 Dec 2026;
   it is the only write a student can make.
+- Summaries `/me/summaries/` (approved 11 Dec 2026): lecture-explanation PDFs committed in `board/summary_files/`
+  (not static, not uploads), listed and served by `board/summaries.py` to logged-in students only. Visitors who
+  are not logged in see a one-time "new section" card (`_summaries_promo.html`, `summaries-promo.js`) that links
+  to `/me/login/?next=summaries`; `next` accepts only names in `me.NEXT_PAGES`.
 Grades are personal: only the logged-in student sees their rows, the e-books models are superuser-only in
 the admin, and `/backup` excludes them. Don't add other endpoints or dependencies on the back of this.
 
