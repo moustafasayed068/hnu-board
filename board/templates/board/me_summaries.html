@@ -1,0 +1,41 @@
+{% extends "board/base.html" %}
+
+{% block title %}Summaries | HNU Board{% endblock %}
+
+{% block content %}
+<section class="mb-head">
+  <div>
+    <h1>Summaries</h1>
+    <p class="mb-chips"><span>{{ student_code }}</span><span>{{ total }} files</span></p>
+  </div>
+  <form method="post" action="{% url 'board:me_logout' %}">{% csrf_token %}<button type="submit" class="mb-logout">Log out</button></form>
+</section>
+
+{% include "board/_me_tabs.html" with active="summaries" %}
+
+<p class="sm-intro" dir="rtl" lang="ar">شرح مفصّل لكل محاضرة أو جزء منها، بالعربي والمصطلحات بالإنجليزي. في آخر كل ملف ملخص سريع وكويز، والإجابة مخفية تحت كل سؤال. الملف بيفتح في المتصفح، وتقدر تنزّله من هناك.</p>
+
+<nav class="sm-jump" aria-label="Subjects">
+  {% for subject in subjects %}<a href="#{{ subject.slug }}">{{ subject.title }} <span>{{ subject.files|length }}</span></a>{% endfor %}
+</nav>
+
+{% for subject in subjects %}
+<section class="mb-block" id="{{ subject.slug }}">
+  <h2>{{ subject.title }} <span class="sm-count">{{ subject.files|length }}</span></h2>
+  <ul class="sm-list">
+    {% for item in subject.files %}
+    <li>
+      <a class="sm-item" href="{% url 'board:me_summary_file' subject.slug item.slug %}" target="_blank" rel="noopener">
+        <span class="sm-item__icon" aria-hidden="true">PDF</span>
+        <span class="sm-item__text">
+          {% if item.label %}<small>{{ item.label }}</small>{% endif %}
+          <strong>{{ item.topic }}</strong>
+        </span>
+        <span class="sm-item__size">{{ item.size_kb }} KB</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endfor %}
+{% endblock %}
