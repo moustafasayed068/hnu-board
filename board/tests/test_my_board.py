@@ -317,6 +317,54 @@ class BoardPostMatchTests(BoardTestCase):
         self.assertEqual(timezone.localtime(record.when).hour, 14)
         self.assertEqual(record.when_source, post)
 
+    def make_rl_file(self, title, day, found_days_ago, key="storage:21"):
+        from board.models import AcademicYear
+        level4, _ = AcademicYear.objects.get_or_create(number=4, defaults={"name": "Level 4"})
+        subject, _ = EbookSubject.objects.get_or_create(
+            subject_id=5, defaults={"name": "تعزيز التعلم", "level": level4, "program": self.ds, "course": self.ds_only})
+        file = EbookFile.objects.create(key=key, subject=subject, section=5, title=title,
+                                        url=f"https://e-books.hnu.edu.eg/{key}/f.pdf", kind="schedule")
+        EbookFile.objects.filter(pk=file.pk).update(found_at=timezone.now() - timedelta(days=found_days_ago))
+        StudentRecord.objects.create(file=file, student_code=CODE, cells=[
+            ["Time", "11:15 AM"], ["Day", day], ["Student Code", CODE]])
+        return file
+
+    def test_finished_discussion_is_not_moved_to_next_week(self):
+        """A later post about something else (grades, the project) must not re-date an old schedule."""
+        from board.my_board import build_page
+        self.make_rl_file("Fourth Assignment Discussion schedule", "Thursday", found_days_ago=8)
+        announced = self.make_post("إعلان هام – مادة Reinforcement Learning", course=self.ds_only,
+                                   body="تم إتاحة جدول مناقشات Assignment 4 على المنصة.",
+                                   published_at=timezone.now() - timedelta(days=8))
+        self.make_post("درجات مادة Reinforcement Learning", course=self.ds_only,
+                       body="تم إعلان الدرجات ورابط فورم الشكاوى، ومناقشات المشروع Phase 3 غدًا.",
+                       published_at=timezone.now() - timedelta(hours=5),
+                       deadline=timezone.now() + timedelta(days=3))
+        page = build_page(CODE)
+        self.assertEqual(page["schedules"], [])
+        record = page["older_schedules"][0]
+        self.assertEqual(record.when_source, announced)
+        self.assertLess(record.when, timezone.now())
+        self.assertFalse(any(item["kind"] == "quiz" for item in page["upcoming"]))
+
+    def test_quiz_ignores_posts_about_another_quiz(self):
+        from board.my_board import build_page
+        self.make_rl_file("Quiz 2 Timetable", "Tuesday", found_days_ago=2)
+        self.make_post("مواعيد الكويز الأول", course=self.ds_only, body="الكويز الأول يوم 1/12/2026",
+                       published_at=timezone.now() - timedelta(days=1))
+        right = self.make_post("الكويز الثاني", course=self.ds_only, body="الكويز الثاني الأسبوع القادم",
+                               published_at=timezone.now() - timedelta(days=2))
+        record = build_page(CODE)["schedules"][0]
+        self.assertEqual(record.when_source, right)
+
+    def test_topic_of_file_titles(self):
+        from board.my_board import topic_of
+        self.assertEqual(topic_of("Quiz 2 Timetable"), ("quiz", 2))
+        self.assertEqual(topic_of("Fourth Assignment Discussion schedule"), ("assignment", 4))
+        self.assertEqual(topic_of("مواعيد كويز 2"), ("quiz", 2))
+        self.assertEqual(topic_of("نحيطكم علمًا بأن الكويز الثاني لمادة RL"), ("quiz", 2))
+        self.assertEqual(topic_of("Discussion Timetable"), (None, None))
+
     def test_dates_in_arabic_and_english(self):
         from datetime import date
 
@@ -335,6 +383,28 @@ def date_after(today, month, day):
         candidate = date(year, month, day)
         if abs((candidate - today).days) < 200:
             return candidate
+
+
+class GradeTotalTests(BoardTestCase):
+    def test_file_with_several_parts_shows_their_total(self):
+        from board.my_board import build_page
+        from board.models import AcademicYear
+        level4 = AcademicYear.objects.create(number=4, name="Level 4")
+        subject = EbookSubject.objects.create(subject_id=7, name="تعزيز التعلم", level=level4, program=self.ds)
+        file = EbookFile.objects.create(key="storage:40", subject=subject, section=5, title="RL grades",
+                                        url="https://e-books.hnu.edu.eg/storage/40/g.pdf", kind="grades")
+        headers = ["Quiz1", "Assignment 4", "Assignment 1", "Midterm", "Group", "Student Code"]
+        StudentRecord.objects.create(file=file, student_code=CODE,
+                                     cells=[list(p) for p in zip(headers, ["2.25", "2", "2.5", "17.33333333", "2", CODE])])
+        for n in range(6):
+            code = f"93123000{n}"
+            StudentRecord.objects.create(file=file, student_code=code,
+                                         cells=[list(p) for p in zip(headers, ["1", "2", "2", "15", "1", code])])
+        record = build_page(CODE)["grades"][0]
+        self.assertEqual(record.grade["score"], "24.08")
+        self.assertEqual([p["label"] for p in record.grade["parts"]], ["Quiz1", "Assignment 4", "Assignment 1", "Midterm"])
+        self.assertEqual(record.stats["average"], round((24.08333333 + 6 * 20) / 7, 1))
+        self.assertEqual(record.stats["rank"], 1)
 
 
 class ClassStatsTests(BoardTestCase):
