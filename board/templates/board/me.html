@@ -98,6 +98,7 @@
       <span class="mb-grade__subject" dir="auto">{{ record.file.subject.name }}</span>
       {% if record.grade %}
       <span class="mb-grade__score">{{ record.grade.score }}{% if record.grade.out_of %}<small> / {{ record.grade.out_of }}</small>{% endif %}</span>
+      {% if record.grade.parts %}<span class="mb-grade__parts" dir="auto">{% if record.grade.label == "Total" %}Total of {% endif %}{% for part in record.grade.parts %}{{ part.label }} {{ part.score }}{% if not forloop.last %} · {% endif %}{% endfor %}</span>{% endif %}
       {% if record.stats %}
       <span class="mb-bar" aria-hidden="true"><i class="mb-bar__avg" style="left: {{ record.stats.average_pos }}%"></i><i class="mb-bar__me" style="width: {{ record.stats.mine_pos }}%"></i></span>
       <span class="mb-grade__stats">

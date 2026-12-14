@@ -13,6 +13,7 @@ from django.utils import timezone
 from .models import ClassSlot, Course, EbookFile, ExamSlot, Post, StudentRecord
 
 UPCOMING_DAYS = 45
+FRESH_UNDATED_DAYS = 7  # a schedule we can't date stays up front this long after it appears
 
 # Columns that repeat what the page already says (name, code, group...) are not shown.
 NOISE_HEADER = re.compile(
@@ -361,31 +362,98 @@ def weekday_and_time(cells):
     return day, clock
 
 
-def match_board_post(record):
-    """Give a dateless quiz row ("Tuesday, 14:00") its real date from the course's board post.
+# What a schedule file is about, so it is only dated by board posts about the same thing.
+TOPICS = [
+    ("quiz", re.compile(r"quiz|كويز", re.I)),
+    ("assignment", re.compile(r"assignment|تكليف|[اأ]سايمنت|task", re.I)),
+    ("project", re.compile(r"project|phase|مشروع", re.I)),
+    ("exam", re.compile(r"exam|midterm|امتحان|ميدترم", re.I)),
+]
+DISCUSSION = re.compile(r"discussion|مناقش", re.I)
+ORDINALS = {
+    "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5,
+    "اول": 1, "الاول": 1, "ثاني": 2, "الثاني": 2, "ثالث": 3, "الثالث": 3, "رابع": 4, "الرابع": 4,
+    "خامس": 5, "الخامس": 5,
+}
+POST_WINDOW_BEFORE = timedelta(days=4)   # a post just before the file was found can announce it
+POST_WINDOW_AFTER = timedelta(days=14)   # later posts (a postponement) still count, but not forever
 
-    The newest board post about a quiz/exam/discussion of the same course gives an anchor
-    date: the first date written in it (e.g. "starting Sunday 13 December"), else its
-    deadline. The quiz is on the first matching weekday on or after that anchor.
-    Returns (datetime, post) or (None, None).
+
+def topic_of(text):
+    """("quiz", 2) for "Quiz 2 Timetable", ("assignment", 4) for "Fourth Assignment Discussion schedule".
+
+    The topic is the first of quiz / assignment / project / exam named in the text; the number is the
+    one written next to it (digit or ordinal word), or None.
+    """
+    folded = fold_arabic(text)
+    for name, words in TOPICS:
+        found = words.search(folded)
+        if not found:
+            continue
+        near = folded[max(0, found.start() - 15):found.end() + 15]
+        digit = re.search(r"(?<!\d)([1-9])(?!\d)", folded[found.end():found.end() + 4])
+        if digit:
+            return name, int(digit.group(1))
+        for word in re.findall(r"[\w]+", near):
+            if fold_arabic(word) in FOLDED_ORDINALS:
+                return name, FOLDED_ORDINALS[fold_arabic(word)]
+        return name, None
+    return None, None
+
+
+FOLDED_ORDINALS = {fold_arabic(word): number for word, number in ORDINALS.items()}
+
+
+def about_same_thing(post_text, topic, number):
+    """True if a board post talks about this file's topic and doesn't name a different number."""
+    words = dict(TOPICS)[topic]
+    if not words.search(fold_arabic(post_text)):
+        return False
+    post_topic, post_number = topic_of(post_text)
+    return not (post_topic == topic and number and post_number and post_number != number)
+
+
+def match_board_post(record):
+    """Give a dateless schedule row ("Tuesday, 14:00") its real date from the course's board post.
+
+    Only posts about the same thing count: same topic as the file (a quiz file needs a post about a
+    quiz, an assignment discussion a post about that assignment, not the project), published around
+    the time the file was found, and not naming a different quiz/assignment number. Among those, the
+    newest post that writes a date wins (e.g. "postponed to Sunday 13 December"); otherwise the
+    oldest one, which is usually the post that announced the file. The event is on the first
+    matching weekday on or after that date. Returns (datetime, post) or (None, None).
     """
     course = record.file.subject.course
     day, clock = weekday_and_time(record.cells_shown)
+    topic, number = topic_of(record.file.title)
     if not (course and day):
         return None, None
-    since = record.file.found_at - timedelta(days=21)
-    posts = (Post.objects.published().filter(course=course, published_at__gte=since)
-             .order_by("-published_at"))
+    topic = topic or "quiz"
+    found = record.file.found_at
+    posts = Post.objects.published().filter(
+        course=course, published_at__gte=found - POST_WINDOW_BEFORE, published_at__lte=found + POST_WINDOW_AFTER,
+    ).order_by("published_at")
+    dated, undated = [], []
     for post in posts:
         text = f"{post.title} {post.body} {post.notes}"
-        if not QUIZ_POST.search(text):
+        if not about_same_thing(text, topic, number):
             continue
         published = timezone.localtime(post.published_at).date()
-        anchors = [d for d in dates_in(text, published) if d >= published - timedelta(days=1)]
-        anchor = min(anchors) if anchors else (timezone.localtime(post.deadline).date() if post.deadline else published)
-        when = anchor + timedelta(days=(WEEKDAY_NUMBER[day] - anchor.weekday()) % 7)
-        return timezone.make_aware(datetime.combine(when, clock or time(0, 0))), post
-    return None, None
+        written = [d for d in dates_in(text, published) if d >= published - timedelta(days=1)]
+        (dated if written else undated).append((post, min(written) if written else published))
+    if not (dated or undated):
+        return None, None
+    post, anchor = dated[-1] if dated else undated[0]
+    when = anchor + timedelta(days=(WEEKDAY_NUMBER[day] - anchor.weekday()) % 7)
+    return timezone.make_aware(datetime.combine(when, clock or time(0, 0))), post
+
+
+def date_schedule(record):
+    """Set record.when / record.when_source: a full date written in the row, else from a board post."""
+    when, source = parse_when(record.cells_shown), None
+    if when is None:
+        when, source = match_board_post(record)
+    record.when, record.when_source = when, source
 
 
 def coming_up(profile, schedule_records):
@@ -428,16 +496,17 @@ def coming_up(profile, schedule_records):
                 "short": post.title if len(post.title) <= 42 else post.title[:40] + "…",
             })
     for record in schedule_records:
-        when, source = parse_when(record.cells_shown), None
-        if when is None:
-            when, source = match_board_post(record)
-        record.when, record.when_source = when, source
+        if not hasattr(record, "when"):
+            date_schedule(record)
+        when = record.when
         if when and now - timedelta(hours=3) <= when <= until:
+            subject = names.get(record.file.subject.course.code) if record.file.subject.course else None
+            what = "Discussion" if DISCUSSION.search(record.file.title) else "Quiz"
             items.append({
                 "when": when, "all_day": when.hour == 0 and when.minute == 0, "kind": "quiz",
                 "title": f"{record.file.title} · {record.file.subject.name}",
-                "short": f"Quiz · {names.get(record.file.subject.course.code) if record.file.subject.course else record.file.subject.name}",
-                "source": source,
+                "short": f"{what} · {subject or record.file.subject.name}",
+                "source": record.when_source,
                 "room": next((v for h, v in record.cells_shown if re.search(r"lab|room|hall|قاعة|معمل", h, re.I)), ""),
                 "detail": " · ".join(v for h, v in record.cells_shown if not DATE.search(v))[:120],
             })
@@ -449,33 +518,72 @@ def coming_up(profile, schedule_records):
 
 # ---------- grades ----------
 
+PART_HEADER = re.compile(
+    r"grade|score|mark|midterm|final|quiz|assignment|task|lab|project|practical|attendance|bonus|"
+    r"درج|ميدترم|كويز|تكليف|حضور|مشروع|عملي",
+    re.I,
+)
+TOTAL_HEADER = re.compile(r"total|sum|overall|مجموع|اجمالي|إجمالي", re.I)
+
+
+def short_number(value):
+    """17.33333333 -> "17.33", 2.50 -> "2.5", 29.0 -> "29"."""
+    return f"{round(float(value), 2):g}"
+
+
 def grade_of(record):
-    """{"label", "score", "out_of"} from a grades row, or None if no number is found."""
-    for header, value in record.cells_shown:
-        if NUMBER.match(value) and (SCORE_HEADER.search(header) or OUT_OF.search(header)):
-            limit = OUT_OF.search(header)
-            out_of = (limit.group(1) or limit.group(2)) if limit else None
-            return {"label": header, "score": value, "out_of": out_of}
-    return None
+    """{"label", "score", "out_of", "parts", "headers"} from a grades row, or None if no number is found.
+
+    A file with one score column gives that score. A file with several (Quiz1, Assignment 1-4,
+    Midterm) gives their total, with each part listed, unless the file has its own Total column.
+    `headers` are the columns the score is made of, so the class average uses the same sum.
+    """
+    numbers = [(h, v) for h, v in record.cells_shown if NUMBER.match(v.strip())]
+    total = next(((h, v) for h, v in numbers if TOTAL_HEADER.search(h)), None)
+    parts = [(h, v) for h, v in numbers if PART_HEADER.search(h) or OUT_OF.search(h)]
+    if total:
+        parts = [(h, v) for h, v in parts if (h, v) != total]
+        chosen, headers = total, [total[0]]
+    elif len(parts) >= 2:
+        score = sum(float(v) for _, v in parts)
+        return {
+            "label": "Total", "score": short_number(score), "out_of": None, "headers": [h for h, _ in parts],
+            "parts": [{"label": h, "score": short_number(v)} for h, v in parts],
+        }
+    elif parts:
+        chosen, headers, parts = parts[0], [parts[0][0]], []
+    else:
+        return None
+    limit = OUT_OF.search(chosen[0])
+    return {
+        "label": chosen[0], "score": short_number(chosen[1]),
+        "out_of": (limit.group(1) or limit.group(2)) if limit else None, "headers": headers,
+        "parts": [{"label": h, "score": short_number(v)} for h, v in parts],
+    }
 
 
 def class_stats(record, grade):
     """How the student's score compares with everyone in the same file: average, rank, top %.
 
-    Only totals are shown, never another student's score.
+    Everyone's score is built from the same columns as the student's (one column, or the sum of
+    the parts). Only totals are shown, never another student's score.
     """
     if not grade:
         return None
+    wanted = [unicodedata.normalize("NFKC", h) for h in grade.get("headers") or [grade["label"]]]
     scores = []
     for cells in StudentRecord.objects.filter(file_id=record.file_id).values_list("cells", flat=True):
-        for header, value in cells:
-            if header == grade["label"] and NUMBER.match(value.strip()):
-                scores.append(float(value))
-                break
+        row = {}
+        for header, value in cells:  # the stored header, and the same header the right way round
+            header = unicodedata.normalize("NFKC", header)
+            row[header] = row[unreverse(header)] = value.strip()
+        values = [row.get(h, "") for h in wanted]
+        if any(NUMBER.match(v) for v in values):
+            scores.append(sum(float(v) for v in values if NUMBER.match(v)))
     if len(scores) < 5:
         return None
     mine = float(grade["score"])
-    higher = sum(score > mine for score in scores)
+    higher = sum(round(score, 2) > mine for score in scores)  # the shown score is rounded to 2 places
     out_of = float(grade["out_of"]) if grade["out_of"] else max(scores)
     average = sum(scores) / len(scores)
     return {
@@ -510,11 +618,17 @@ def build_page(code):
         else:
             others.append(record)
 
-    # Newest schedule per subject up front; older ones (last month's quiz) folded away.
-    latest, older, seen = [], [], set()
+    # Up front: every schedule whose date is still coming (a quiz and a discussion of the same
+    # subject can both be next week), plus fresh files we couldn't date. Past ones are folded away.
+    now = timezone.now()
+    latest, older = [], []
     for record in schedules:
-        (older if record.file.subject_id in seen else latest).append(record)
-        seen.add(record.file.subject_id)
+        date_schedule(record)
+        if record.when:
+            coming = record.when >= now - timedelta(hours=3)
+        else:
+            coming = record.file.found_at >= now - timedelta(days=FRESH_UNDATED_DAYS)
+        (latest if coming else older).append(record)
 
     names = short_names(profile)
     for record in schedules:
