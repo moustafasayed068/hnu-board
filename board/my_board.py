@@ -85,9 +85,12 @@ def normalize_day(text):
 
 def clean_cells(record):
     """[(header, value)] of a record without noise columns, Arabic the right way round."""
-    pairs = [(unicodedata.normalize("NFKC", h), unicodedata.normalize("NFKC", v)) for h, v in record.cells]
+    nfkc = lambda text: unicodedata.normalize("NFKC", text)  # noqa: E731
+    pairs = [(nfkc(h), nfkc(v)) for h, v in record.cells]
     if arabic_is_reversed([v for _, v in pairs] + [h for h, _ in pairs]):
-        pairs = [(unreverse(h), unreverse(v)) for h, v in pairs]
+        # Flip before NFKC: a lam-alef ligature (ﻻ) is one letter in visual order; expanded first,
+        # it would come out backwards ("الثلاثاء" read as "الثالثاء").
+        pairs = [(nfkc(unreverse(h)), nfkc(unreverse(v))) for h, v in record.cells]
     shown = []
     for header, value in pairs:
         if value == record.student_code or NOISE_HEADER.fullmatch(header.strip()):
@@ -375,7 +378,7 @@ ORDINALS = {
     "اول": 1, "الاول": 1, "ثاني": 2, "الثاني": 2, "ثالث": 3, "الثالث": 3, "رابع": 4, "الرابع": 4,
     "خامس": 5, "الخامس": 5,
 }
-POST_WINDOW_BEFORE = timedelta(days=4)   # a post just before the file was found can announce it
+POST_WINDOW_BEFORE = timedelta(days=7)   # files already up when the worker first ran were "found" days late
 POST_WINDOW_AFTER = timedelta(days=14)   # later posts (a postponement) still count, but not forever
 
 
@@ -413,6 +416,19 @@ def about_same_thing(post_text, topic, number):
     return not (post_topic == topic and number and post_number and post_number != number)
 
 
+def upload_number(file):
+    """The platform's id in the file key ("storage:37565" -> 37565): a higher id was uploaded later."""
+    found = re.search(r"\d+", file.key)
+    return int(found.group()) if found else 0
+
+
+def is_newest_of_topic(file, topic):
+    """True if no later schedule file of the same subject is about the same topic."""
+    siblings = EbookFile.objects.filter(subject_id=file.subject_id, kind=EbookFile.Kind.SCHEDULE).exclude(pk=file.pk)
+    mine = upload_number(file)
+    return not any(upload_number(other) > mine and (topic_of(other.title)[0] or "quiz") == topic for other in siblings)
+
+
 def match_board_post(record):
     """Give a dateless schedule row ("Tuesday, 14:00") its real date from the course's board post.
 
@@ -430,6 +446,9 @@ def match_board_post(record):
         return None, None
     topic = topic or "quiz"
     found = record.file.found_at
+    # A post that names no number ("the quiz is postponed") is about the newest file of this topic,
+    # not about Quiz 1 whose file is still on the platform.
+    newest = is_newest_of_topic(record.file, topic)
     posts = Post.objects.published().filter(
         course=course, published_at__gte=found - POST_WINDOW_BEFORE, published_at__lte=found + POST_WINDOW_AFTER,
     ).order_by("published_at")
@@ -437,6 +456,8 @@ def match_board_post(record):
     for post in posts:
         text = f"{post.title} {post.body} {post.notes}"
         if not about_same_thing(text, topic, number):
+            continue
+        if not newest and topic_of(text)[1] != number:
             continue
         published = timezone.localtime(post.published_at).date()
         written = [d for d in dates_in(text, published) if d >= published - timedelta(days=1)]

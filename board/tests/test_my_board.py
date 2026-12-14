@@ -288,6 +288,15 @@ class CleaningTests(BoardTestCase):
         self.assertEqual(clean_cells(record), [("TA", "يوسف"), ("Day", "Tue")])
 
 
+class LigatureTests(BoardTestCase):
+    def test_reversed_lam_alef_ligature_reads_as_tuesday(self):
+        """PDFs give "الثلاثاء" as "ءاثﻼثلا": the ligature must be flipped before it is expanded."""
+        from board.my_board import clean_cells
+        record = StudentRecord(student_code=CODE, cells=[
+            ["Day", "ءاثﻼثلا"], ["Student Name", "رامع ديس كلاملادبع ديس ىفطصم"], ["Section", "2"]])
+        self.assertIn(("Day", "Tue"), clean_cells(record))
+
+
 class BoardPostMatchTests(BoardTestCase):
     """A quiz file says only "Tuesday 14:00"; the course's board post says when the week is."""
 
@@ -356,6 +365,18 @@ class BoardPostMatchTests(BoardTestCase):
                                published_at=timezone.now() - timedelta(days=2))
         record = build_page(CODE)["schedules"][0]
         self.assertEqual(record.when_source, right)
+
+    def test_unnumbered_postponement_dates_only_the_newest_quiz_file(self):
+        from board.my_board import build_page
+        old = self.make_rl_file("Quiz 1 Timetable", "Tuesday", found_days_ago=5, key="storage:35702")
+        new = self.make_rl_file("Quiz 2 Timetable", "Tuesday", found_days_ago=5, key="storage:37565")
+        postponed = self.make_post("RL - تأجيل موعد الكويز", course=self.ds_only,
+                                   body="تم تأجيل موعد الكويز ليُعقد ابتداءً من يوم الأحد الموافق 13 ديسمبر.",
+                                   published_at=timezone.now() - timedelta(days=4))
+        page = build_page(CODE)
+        records = {r.file_id: r for r in page["schedules"] + page["older_schedules"]}
+        self.assertEqual(records[new.pk].when_source, postponed)
+        self.assertIsNone(records[old.pk].when_source)
 
     def test_topic_of_file_titles(self):
         from board.my_board import topic_of
