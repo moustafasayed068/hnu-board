@@ -77,10 +77,18 @@ FOLDED_DAYS = {fold_arabic(name): short for name, short in DAY_LOOKUP.items()}
 def normalize_day(text):
     """"monday", "الاثنين", "الثلاثاء", "Monday 2" -> "Mon"; anything else unchanged."""
     for word in text.split():
-        short = FOLDED_DAYS.get(fold_arabic(word.strip(".,:-")))
-        if short:
-            return short
+        for spelling in ligature_spellings(fold_arabic(word.strip(".,:-"))):
+            if spelling in FOLDED_DAYS:
+                return FOLDED_DAYS[spelling]
     return text
+
+
+def ligature_spellings(word):
+    """The word, plus each "ال" swapped back to "لا": a lam-alef ligature expanded before the PDF's
+    reversed Arabic was flipped comes out backwards ("الثالثاء" for "الثلاثاء")."""
+    yield word
+    for found in re.finditer("ال", word):
+        yield word[:found.start()] + "لا" + word[found.end():]
 
 
 def clean_cells(record):

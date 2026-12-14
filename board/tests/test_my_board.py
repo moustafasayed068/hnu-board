@@ -296,6 +296,13 @@ class LigatureTests(BoardTestCase):
             ["Day", "ءاثﻼثلا"], ["Student Name", "رامع ديس كلاملادبع ديس ىفطصم"], ["Section", "2"]])
         self.assertIn(("Day", "Tue"), clean_cells(record))
 
+    def test_day_already_stored_with_the_ligature_backwards(self):
+        """The worker stored some rows already expanded: "الثالثاء" must still read as Tuesday."""
+        from board.my_board import normalize_day
+        self.assertEqual(normalize_day("الثالثاء"), "Tue")
+        self.assertEqual(normalize_day("الثلاثاء"), "Tue")
+        self.assertEqual(normalize_day("Batch 1"), "Batch 1")
+
 
 class BoardPostMatchTests(BoardTestCase):
     """A quiz file says only "Tuesday 14:00"; the course's board post says when the week is."""
