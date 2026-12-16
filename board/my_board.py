@@ -649,12 +649,21 @@ def midterm_mark(file, header, score):
     return 30.0 if highest > 20 else 20.0
 
 
+SMALL_MARK = 2.5  # quizzes and assignments with no full mark anywhere (owner, Dec 2026)
+
+
+def small_mark(file, header, score):
+    """2.5 for a quiz or assignment that doesn't say its full mark, unless someone in the file got more."""
+    highest = max(column_max(file, header) or 0.0, score)
+    return SMALL_MARK if highest <= SMALL_MARK else None
+
+
 def score_items(record):
     """The scores one grades file gives, one item per part: {"key", "label", "score", "out_of"}.
 
     A file with several score columns and no Total column gives one item per column, so a quiz or
     midterm that also has its own file isn't counted twice. Otherwise the file is one item.
-    A midterm with no full mark anywhere gets 20 or 30 from `midterm_mark`.
+    A midterm with no full mark anywhere gets 20 or 30 from `midterm_mark`; a quiz or assignment 2.5.
     """
     grade = record.grade
     if not grade:
@@ -669,8 +678,13 @@ def score_items(record):
         items = [{"key": key, "label": record.file.title, "score": float(grade["score"]), "out_of": out_of,
                   "header": grade["label"], "file": record.file}]
     for item in items:
-        if not item["out_of"] and item["key"] and item["key"][0] == "midterm":
+        kind = item["key"][0] if item["key"] else None
+        if item["out_of"]:
+            continue
+        if kind == "midterm":
             item["out_of"] = midterm_mark(record.file, item["header"], item["score"])
+        elif kind in ("quiz", "assignment"):
+            item["out_of"] = small_mark(record.file, item["header"], item["score"])
     return items
 
 

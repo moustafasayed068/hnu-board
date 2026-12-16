@@ -462,10 +462,21 @@ class SubjectTotalTests(BoardTestCase):
         self.assertEqual(total["percent"], 80)
         self.assertEqual(total["missing"], [])
 
+    def test_quizzes_and_assignments_without_a_mark_are_out_of_2_5(self):
+        rl = EbookSubject.objects.create(subject_id=7, name="تعزيز التعلم", level=self.level4, program=self.ds)
+        self.add_file(rl, "RL grades", ["Quiz1", "Assignment 1", "Assignment 2", "Midterm"], ["2.25", "2.5", "2", "17.33"])
+        total = self.totals()["تعزيز التعلم"]
+        self.assertEqual((total["score"], total["out_of"], total["missing"]), ("24.08", "27.5", []))
+
+    def test_no_2_5_when_someone_got_more(self):
+        dw = EbookSubject.objects.create(subject_id=11, name="DW", level=self.level4, program=self.ds)
+        file = self.add_file(dw, "Quiz 1 Grades", ["Grade"], ["2"])
+        StudentRecord.objects.create(file=file, student_code="931230307", cells=[["ID", "931230307"], ["Grade", "8"]])
+        self.assertEqual(self.totals()["DW"]["missing"], ["Quiz 1 Grades"])
+
     def test_full_mark_typed_for_a_file_with_several_parts_covers_its_total(self):
         rl = EbookSubject.objects.create(subject_id=7, name="تعزيز التعلم", level=self.level4, program=self.ds)
         file = self.add_file(rl, "RL grades", ["Quiz1", "Assignment 1", "Midterm"], ["2.25", "2.5", "17.33"])
-        self.assertEqual(len(self.totals()["تعزيز التعلم"]["missing"]), 2)  # Midterm: 20 by the rule
         file.out_of = 30
         file.save()
         total = self.totals()["تعزيز التعلم"]
