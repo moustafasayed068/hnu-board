@@ -92,9 +92,9 @@ class EbookSubjectAdmin(SuperuserOnlyAdmin):
 class EbookFileAdmin(SuperuserOnlyAdmin):
     """To hide a wrongly read file from students, tick "is hidden" (deleting it means the worker reads it again)."""
 
-    list_display = ["title", "subject", "kind", "row_count", "is_hidden", "found_at"]
+    list_display = ["title", "subject", "kind", "out_of", "row_count", "is_hidden", "found_at"]
     list_filter = ["kind", "is_hidden", "subject"]
-    list_editable = ["kind", "is_hidden"]
+    list_editable = ["kind", "out_of", "is_hidden"]
     search_fields = ["title", "key"]
     readonly_fields = ["key", "subject", "section", "url", "found_at"]
 

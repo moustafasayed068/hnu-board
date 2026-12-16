@@ -432,6 +432,74 @@ class GradeTotalTests(BoardTestCase):
         self.assertEqual(record.stats["rank"], 1)
 
 
+class SubjectTotalTests(BoardTestCase):
+    """The "Subject totals" cards: every grades file of a subject added up, each part counted once."""
+
+    def setUp(self):
+        from board.models import AcademicYear
+        self.level4 = AcademicYear.objects.create(number=4, name="Level 4")
+        self.n = 100
+
+    def add_file(self, subject, title, headers, values, out_of=None):
+        self.n += 1
+        file = EbookFile.objects.create(key=f"storage:{self.n}", subject=subject, section=5, title=title,
+                                        url=f"https://e-books.hnu.edu.eg/storage/{self.n}/g.pdf", kind="grades",
+                                        out_of=out_of)
+        StudentRecord.objects.create(file=file, student_code=CODE, cells=[["ID", CODE]] + [list(p) for p in zip(headers, values)])
+        return file
+
+    def totals(self):
+        from board.my_board import build_page
+        return {t["name"]: t for t in build_page(CODE)["totals"]}
+
+    def test_midterm_in_two_files_is_counted_once_with_its_full_mark(self):
+        rl = EbookSubject.objects.create(subject_id=7, name="تعزيز التعلم", level=self.level4, program=self.ds)
+        self.add_file(rl, "Midterm Grades", ["Score[20]"], ["17.33"])
+        self.add_file(rl, "RL grades", ["Quiz1 (5)", "Assignment 1 (2.5)", "Midterm"], ["2.25", "2.5", "17.33"])
+        total = self.totals()["تعزيز التعلم"]
+        self.assertEqual(total["score"], "22.08")  # 2.25 + 2.5 + 17.33, not 17.33 twice
+        self.assertEqual(total["out_of"], "27.5")  # 5 + 2.5 + 20 (the 20 comes from the midterm file)
+        self.assertEqual(total["percent"], 80)
+        self.assertEqual(total["missing"], [])
+
+    def test_full_mark_typed_for_a_file_with_several_parts_covers_its_total(self):
+        rl = EbookSubject.objects.create(subject_id=7, name="تعزيز التعلم", level=self.level4, program=self.ds)
+        file = self.add_file(rl, "RL grades", ["Quiz1", "Assignment 1", "Midterm"], ["2.25", "2.5", "17.33"])
+        self.assertEqual(len(self.totals()["تعزيز التعلم"]["missing"]), 3)
+        file.out_of = 30
+        file.save()
+        total = self.totals()["تعزيز التعلم"]
+        self.assertEqual((total["score"], total["out_of"], total["missing"]), ("22.08", "30", []))
+
+    def test_quiz_file_and_quizzes_file_and_unknown_full_mark(self):
+        kbm = EbookSubject.objects.create(subject_id=8, name="KBM", level=self.level4, program=self.ds)
+        self.add_file(kbm, "Quiz 1 & 2 Grades", ["Quiz2 (7)", "Quiz1 (5)"], ["6", "4"])
+        self.add_file(kbm, "Quiz1 grades with TA", ["Score (5)"], ["4"])
+        midterm = self.add_file(kbm, "Midterm Grades", ["Grade"], ["24"])
+        total = self.totals()["KBM"]
+        self.assertEqual(total["score"], "34")
+        self.assertIsNone(total["out_of"])
+        self.assertEqual(total["missing"], ["Midterm Grades"])
+        self.assertEqual(total["known_out_of"], "12")
+
+        midterm.out_of = 30  # the owner types the full mark in the admin
+        midterm.save()
+        total = self.totals()["KBM"]
+        self.assertEqual((total["out_of"], total["missing"]), ("42", []))
+
+    def test_page_shows_the_totals_section(self):
+        from django.contrib.sessions.backends.db import SessionStore
+        ds = EbookSubject.objects.create(subject_id=9, name="Data Wrangling", level=self.level4, program=self.ds)
+        self.add_file(ds, "Midterm Grades", ["Score[30]"], ["28"])
+        session = SessionStore()
+        session["my_board_code"] = CODE
+        session.create()
+        self.client.cookies["sessionid"] = session.session_key
+        page = self.client.get(reverse("board:me"))
+        self.assertContains(page, "Subject totals")
+        self.assertContains(page, "28<small> / 30</small>", html=False)
+
+
 class ClassStatsTests(BoardTestCase):
     def test_rank_and_average_without_other_scores(self):
         from board.my_board import class_stats
