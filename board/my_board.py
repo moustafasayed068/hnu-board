@@ -629,33 +629,44 @@ def full_mark(header):
     return float(limit.group(1) or limit.group(2)) if limit else None
 
 
-def column_max(file, header):
-    """The highest score anyone got in one column of a file (the stored header, either way round)."""
+def column_scores(file, header):
+    """Everyone's score in one column of a file (the stored header, either way round)."""
     header = unicodedata.normalize("NFKC", header)
-    best = None
+    scores = []
     for cells in StudentRecord.objects.filter(file=file).values_list("cells", flat=True):
         for h, value in cells:
             h = unicodedata.normalize("NFKC", h)
             if header in (h, unreverse(h)) and NUMBER.match(value.strip()):
-                best = max(best or 0.0, float(value))
-    return best
+                scores.append(float(value))
+                break
+    return scores
+
+
+def share_above(file, header, score, limit):
+    """How many in the file scored above `limit`, as a share (0-1). The student's own score counts too."""
+    scores = column_scores(file, header) or [score]
+    return sum(s > limit for s in scores) / len(scores)
+
+
+# A few scores above the usual mark are misread cells or bonus marks, not a bigger full mark.
+OUTLIERS = 0.05
 
 
 def midterm_mark(file, header, score):
     """A midterm's full mark when no file says it: the whole year's midterms are out of 20 or 30, so if
-    anyone in the file got more than 20 it is out of 30, else out of 20 (rule given by the owner, Dec 2026).
+    more than a few in the file got over 20 it is out of 30, else out of 20 (owner's rule, Dec 2026).
     """
-    highest = max(column_max(file, header) or 0.0, score)
-    return 30.0 if highest > 20 else 20.0
+    return 30.0 if share_above(file, header, score, 20) > OUTLIERS else 20.0
 
 
 SMALL_MARK = 2.5  # quizzes and assignments with no full mark anywhere (owner, Dec 2026)
 
 
 def small_mark(file, header, score):
-    """2.5 for a quiz or assignment that doesn't say its full mark, unless someone in the file got more."""
-    highest = max(column_max(file, header) or 0.0, score)
-    return SMALL_MARK if highest <= SMALL_MARK else None
+    """2.5 for a quiz or assignment that doesn't say its full mark, unless more than a few got over 2.5."""
+    if score > SMALL_MARK:
+        return None
+    return SMALL_MARK if share_above(file, header, score, SMALL_MARK) <= OUTLIERS else None
 
 
 def score_items(record):
