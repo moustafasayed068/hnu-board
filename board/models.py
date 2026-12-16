@@ -287,6 +287,12 @@ class EbookFile(models.Model):
     kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.LIST)
     note = models.TextField(blank=True, help_text="The card's text on the platform (often the date of an online lecture).")
     is_hidden = models.BooleanField(default=False, help_text="Tick to hide it from students (wrong file, wrong data).")
+    out_of = models.FloatField(
+        null=True, blank=True, verbose_name="full mark",
+        help_text="Grades files: the full mark of the score (e.g. 20), or of the file's whole total when it has "
+                  "several columns (quiz + assignments + midterm), when the file doesn't show it. "
+                  "Used for the subject totals on My Board.",
+    )
     found_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
