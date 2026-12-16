@@ -465,7 +465,7 @@ class SubjectTotalTests(BoardTestCase):
     def test_full_mark_typed_for_a_file_with_several_parts_covers_its_total(self):
         rl = EbookSubject.objects.create(subject_id=7, name="تعزيز التعلم", level=self.level4, program=self.ds)
         file = self.add_file(rl, "RL grades", ["Quiz1", "Assignment 1", "Midterm"], ["2.25", "2.5", "17.33"])
-        self.assertEqual(len(self.totals()["تعزيز التعلم"]["missing"]), 3)
+        self.assertEqual(len(self.totals()["تعزيز التعلم"]["missing"]), 2)  # Midterm: 20 by the rule
         file.out_of = 30
         file.save()
         total = self.totals()["تعزيز التعلم"]
@@ -475,21 +475,23 @@ class SubjectTotalTests(BoardTestCase):
         kbm = EbookSubject.objects.create(subject_id=8, name="KBM", level=self.level4, program=self.ds)
         self.add_file(kbm, "Quiz 1 & 2 Grades", ["Quiz2 (7)", "Quiz1 (5)"], ["6", "4"])
         self.add_file(kbm, "Quiz1 grades with TA", ["Score (5)"], ["4"])
-        midterm = self.add_file(kbm, "Midterm Grades", ["Grade"], ["24"])
+        self.add_file(kbm, "Midterm Grades", ["Grade"], ["24"])  # above 20: out of 30
         total = self.totals()["KBM"]
-        self.assertEqual(total["score"], "34")
-        self.assertIsNone(total["out_of"])
-        self.assertEqual(total["missing"], ["Midterm Grades"])
-        self.assertEqual(total["known_out_of"], "12")
+        self.assertEqual((total["score"], total["out_of"], total["missing"]), ("34", "42", []))
         self.assertEqual(total["kinds"], [
             {"name": "Quizzes", "score": "10", "out_of": "12", "percent": 83},
-            {"name": "Midterm", "score": "24", "out_of": None, "percent": None},
+            {"name": "Midterm", "score": "24", "out_of": "30", "percent": 80},
         ])
 
-        midterm.out_of = 30  # the owner types the full mark in the admin
-        midterm.save()
-        total = self.totals()["KBM"]
-        self.assertEqual((total["out_of"], total["missing"]), ("42", []))
+    def test_midterm_mark_comes_from_the_highest_score_in_the_file(self):
+        dw = EbookSubject.objects.create(subject_id=10, name="DW", level=self.level4, program=self.ds)
+        file = self.add_file(dw, "Midterm Grades", ["Grade"], ["17"])
+        self.assertEqual(self.totals()["DW"]["out_of"], "20")
+        StudentRecord.objects.create(file=file, student_code="931230307", cells=[["ID", "931230307"], ["Grade", "26"]])
+        self.assertEqual(self.totals()["DW"]["out_of"], "30")  # someone got 26, so 17 is out of 30
+        file.out_of = 40  # the admin's full mark wins
+        file.save()
+        self.assertEqual(self.totals()["DW"]["out_of"], "40")
 
     def test_page_shows_the_totals_section(self):
         from django.contrib.sessions.backends.db import SessionStore

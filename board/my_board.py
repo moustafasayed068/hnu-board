@@ -629,22 +629,49 @@ def full_mark(header):
     return float(limit.group(1) or limit.group(2)) if limit else None
 
 
+def column_max(file, header):
+    """The highest score anyone got in one column of a file (the stored header, either way round)."""
+    header = unicodedata.normalize("NFKC", header)
+    best = None
+    for cells in StudentRecord.objects.filter(file=file).values_list("cells", flat=True):
+        for h, value in cells:
+            h = unicodedata.normalize("NFKC", h)
+            if header in (h, unreverse(h)) and NUMBER.match(value.strip()):
+                best = max(best or 0.0, float(value))
+    return best
+
+
+def midterm_mark(file, header, score):
+    """A midterm's full mark when no file says it: the whole year's midterms are out of 20 or 30, so if
+    anyone in the file got more than 20 it is out of 30, else out of 20 (rule given by the owner, Dec 2026).
+    """
+    highest = max(column_max(file, header) or 0.0, score)
+    return 30.0 if highest > 20 else 20.0
+
+
 def score_items(record):
     """The scores one grades file gives, one item per part: {"key", "label", "score", "out_of"}.
 
     A file with several score columns and no Total column gives one item per column, so a quiz or
     midterm that also has its own file isn't counted twice. Otherwise the file is one item.
+    A midterm with no full mark anywhere gets 20 or 30 from `midterm_mark`.
     """
     grade = record.grade
     if not grade:
         return []
     if grade["label"] == "Total" and grade["parts"]:
-        return [{"key": part_key(p["label"]), "label": p["label"], "score": float(p["score"]),
-                 "out_of": full_mark(p["label"]), "file": record.file} for p in grade["parts"]]
-    out_of = record.file.out_of or (float(grade["out_of"]) if grade["out_of"] else None)
-    key = part_key(grade["label"]) or part_key(record.file.title)
-    return [{"key": key, "label": record.file.title, "score": float(grade["score"]), "out_of": out_of,
-             "file": record.file}]
+        items = [{"key": part_key(p["label"]), "label": p["label"], "score": float(p["score"]),
+                  "out_of": full_mark(p["label"]), "header": p["label"], "file": record.file}
+                 for p in grade["parts"]]
+    else:
+        out_of = record.file.out_of or (float(grade["out_of"]) if grade["out_of"] else None)
+        key = part_key(grade["label"]) or part_key(record.file.title)
+        items = [{"key": key, "label": record.file.title, "score": float(grade["score"]), "out_of": out_of,
+                  "header": grade["label"], "file": record.file}]
+    for item in items:
+        if not item["out_of"] and item["key"] and item["key"][0] == "midterm":
+            item["out_of"] = midterm_mark(record.file, item["header"], item["score"])
+    return items
 
 
 KIND_NAMES = {"quiz": "Quizzes", "midterm": "Midterm", "final": "Final", "assignment": "Assignments",

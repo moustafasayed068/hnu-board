@@ -441,7 +441,8 @@ e-books platform (`e-books.hnu.edu.eg`) as PDFs, Excel files and Google Sheets; 
   mark and %. A part found in two files (Midterm alone and inside "RL grades"; Quiz1 alone and in "Quiz 1 & 2")
   is counted once, by kind + number (`part_key`). Full marks come from headers like `Score[20]` or `Quiz1 (5)`;
   when a file doesn't show one the card says which, and the owner types it in Admin → E-books files →
-  "full mark" (for a file with several columns it is the whole file's total).
+  "full mark" (for a file with several columns it is the whole file's total). A midterm with no full mark
+  anywhere is out of 30 if anyone in that file got more than 20, else out of 20 (all midterms are /20 or /30).
 - **Unblocking a student:** limits are 5 wrong tries per code and 3 codes per hour. In Login codes, tick
   any row of that student → action "Reset login limits for the selected students" → Go. Their unused
   codes are marked `reset` (field `cleared`): they stop counting and can't log in; the student asks for a
