@@ -481,6 +481,10 @@ class SubjectTotalTests(BoardTestCase):
         self.assertIsNone(total["out_of"])
         self.assertEqual(total["missing"], ["Midterm Grades"])
         self.assertEqual(total["known_out_of"], "12")
+        self.assertEqual(total["kinds"], [
+            {"name": "Quizzes", "score": "10", "out_of": "12", "percent": 83},
+            {"name": "Midterm", "score": "24", "out_of": None, "percent": None},
+        ])
 
         midterm.out_of = 30  # the owner types the full mark in the admin
         midterm.save()
