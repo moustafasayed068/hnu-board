@@ -597,6 +597,105 @@ def class_stats(record, grade):
     }
 
 
+# ---------- subject totals ----------
+
+PART_KINDS = [
+    ("midterm", re.compile(r"mid|ميد", re.I)),
+    ("final", re.compile(r"final|فاينال|نهائي", re.I)),
+    ("quiz", re.compile(r"quiz|كويز", re.I)),
+    ("assignment", re.compile(r"assignment|assign|تكليف|اسايمنت", re.I)),
+    ("project", re.compile(r"project|مشروع", re.I)),
+    ("lab", re.compile(r"lab|practical|عملي", re.I)),
+]
+
+
+def part_key(*texts):
+    """What a score is, so the same quiz in two files is counted once: ("quiz", "1"), ("midterm", ""), or None.
+
+    The number is the first one in the text that isn't a full mark: "Quiz1 (5)" -> ("quiz", "1").
+    """
+    text = " ".join(t for t in texts if t)
+    for kind, pattern in PART_KINDS:
+        found = pattern.search(text)
+        if found:
+            rest = OUT_OF.sub(" ", text[found.end():])
+            number = re.match(r"\s*[-_#]?\s*(\d{1,2})\b", rest)
+            return (kind, number.group(1) if number else "")
+    return None
+
+
+def full_mark(header):
+    limit = OUT_OF.search(header or "")
+    return float(limit.group(1) or limit.group(2)) if limit else None
+
+
+def score_items(record):
+    """The scores one grades file gives, one item per part: {"key", "label", "score", "out_of"}.
+
+    A file with several score columns and no Total column gives one item per column, so a quiz or
+    midterm that also has its own file isn't counted twice. Otherwise the file is one item.
+    """
+    grade = record.grade
+    if not grade:
+        return []
+    if grade["label"] == "Total" and grade["parts"]:
+        return [{"key": part_key(p["label"]), "label": p["label"], "score": float(p["score"]),
+                 "out_of": full_mark(p["label"]), "file": record.file} for p in grade["parts"]]
+    out_of = record.file.out_of or (float(grade["out_of"]) if grade["out_of"] else None)
+    key = part_key(grade["label"]) or part_key(record.file.title)
+    return [{"key": key, "label": record.file.title, "score": float(grade["score"]), "out_of": out_of,
+             "file": record.file}]
+
+
+def subject_totals(grades):
+    """Per subject: the sum of every grade the student has, and what it is out of.
+
+    `grades` are newest first. A part seen in two files (Quiz 1 in "Quiz 1 & 2 Grades" and in
+    "Quiz1 grades") is counted once, from the file that lists several parts, else the newest; a full
+    mark known from either file is kept. `out_of` is None when a part's full mark isn't known.
+    """
+    subjects = {}
+    for record in grades:
+        subject = record.file.subject
+        group = subjects.setdefault(subject.course_id or subject.name, {"name": subject.name, "records": []})
+        group["records"].append(record)
+
+    totals = []
+    for group in subjects.values():
+        files = [score_items(r) for r in group["records"]]
+        files.sort(key=lambda items: len(items) < 2)  # files with several parts first, newest first within
+        items, by_key = [], {}
+        for file_items in files:
+            for item in file_items:
+                same = by_key.get(item["key"]) if item["key"] else None
+                if same:
+                    same["out_of"] = same["out_of"] or item["out_of"]
+                    continue
+                items.append(item)
+                if item["key"]:
+                    by_key[item["key"]] = item
+        if not items:
+            continue
+        # A file with several parts and a full mark typed in the admin: that mark is its whole total.
+        covered = {i["file"].pk: i["file"].out_of for i in items
+                   if i["file"].out_of and sum(j["file"] == i["file"] for j in items) > 1}
+        missing = [i["label"] for i in items if not i["out_of"] and i["file"].pk not in covered]
+        known = sum(covered.values()) + sum(i["out_of"] or 0 for i in items if i["file"].pk not in covered)
+        score = sum(i["score"] for i in items)
+        out_of = None if missing else known
+        totals.append({
+            "name": group["name"],
+            "score": short_number(score),
+            "out_of": short_number(out_of) if out_of else None,
+            "known_out_of": short_number(known),
+            "percent": round(100 * score / out_of) if out_of else None,
+            "missing": missing,
+            "items": [{"label": i["label"], "score": short_number(i["score"]),
+                       "out_of": short_number(i["out_of"]) if i["out_of"] else None} for i in items],
+        })
+    return totals
+
+
 # ---------- the whole page ----------
 
 def build_page(code):
@@ -643,5 +742,6 @@ def build_page(code):
         "schedules": latest,
         "older_schedules": older,
         "grades": grades,
+        "totals": subject_totals(grades),
         "lists": others,
     }
