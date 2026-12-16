@@ -111,8 +111,23 @@ class LoginCodeAdmin(SuperuserOnlyAdmin):
     list_filter = ["used", "covered", "created_at"]
     search_fields = ["student_code", "email"]
     date_hierarchy = "created_at"
-    fields = ["student_code", "email", "covered", "used", "attempts", "created_at"]
+    fields = ["student_code", "email", "covered", "used", "cleared", "attempts", "created_at"]
     readonly_fields = fields
+    actions = ["reset_login_limits"]
+
+    @admin.action(description="Reset login limits for the selected students")
+    def reset_login_limits(self, request, queryset):
+        """Unblock a student: their unused codes stop counting (3 per hour, 5 tries) so they can ask for a new one.
+
+        The rows stay in the log, marked "reset". An action, not an edit: the log itself stays read-only.
+        """
+        codes = set(queryset.values_list("student_code", flat=True))
+        count = LoginCode.objects.filter(
+            student_code__in=codes, covered=True, used=False, cleared=False
+        ).update(cleared=True)
+        self.message_user(
+            request, f"Reset {count} code(s) for {len(codes)} student(s). They can ask for a new code now."
+        )
 
     def has_change_permission(self, request, obj=None):
         return False  # a log: view only

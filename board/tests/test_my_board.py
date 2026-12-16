@@ -3,6 +3,7 @@ import json
 import re
 from datetime import timedelta
 
+from django.contrib.auth import get_user_model
 from django.core import mail
 from django.test import override_settings
 from django.urls import reverse
@@ -158,6 +159,30 @@ class MyBoardTests(BoardTestCase):
             response = self.login()
         self.assertContains(response, "Too many codes")
         self.assertEqual(len(mail.outbox), 3)
+
+    def test_admin_reset_unblocks_the_student(self):
+        for _ in range(3):
+            self.client.get(reverse("board:me_login"))
+            self.login()
+        self.assertContains(self.login(), "Too many codes")
+        old_code = self.emailed_code()
+        admin = get_user_model().objects.create_superuser("boss_reset", password="pw")
+        self.client.force_login(admin)
+        changelist = reverse("admin:board_logincode_changelist")
+        response = self.client.post(changelist, {
+            "action": "reset_login_limits",
+            "_selected_action": [LoginCode.objects.filter(student_code=CODE).first().pk],
+        }, follow=True)
+        self.assertContains(response, "Reset 3 code(s) for 1 student(s)")
+        self.assertEqual(LoginCode.objects.filter(student_code=CODE, cleared=True).count(), 3)
+        self.assertEqual(LoginCode.objects.first().status, "reset")
+        self.client.logout()
+        # The old code can't be used any more, but a new one can be asked for and works.
+        self.assertRedirects(self.login(), reverse("board:me_verify"))
+        self.assertEqual(len(mail.outbox), 4)
+        self.assertNotEqual(self.emailed_code(), old_code)
+        self.client.post(reverse("board:me_verify"), {"code": self.emailed_code()})
+        self.assertEqual(self.client.session.get("my_board_code"), CODE)
 
     def test_hidden_file_is_not_shown(self):
         EbookFile.objects.filter(kind="grades").update(is_hidden=True)

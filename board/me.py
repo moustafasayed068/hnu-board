@@ -115,7 +115,7 @@ def me_login(request):
             context["not_covered"] = True
             return render(request, "board/me_login.html", context)
         hour_ago = timezone.now() - timedelta(hours=1)
-        if LoginCode.objects.filter(student_code=code, covered=True, created_at__gte=hour_ago).count() >= MAX_CODES_PER_HOUR:
+        if LoginCode.objects.filter(student_code=code, covered=True, cleared=False, created_at__gte=hour_ago).count() >= MAX_CODES_PER_HOUR:
             form.add_error(None, "Too many codes sent in the last hour. Try again later.")
             return render(request, "board/me_login.html", context)
 
@@ -142,7 +142,7 @@ def me_login(request):
 
 @require_http_methods(["GET", "POST"])
 def me_verify(request):
-    pending = LoginCode.objects.filter(pk=request.session.get(PENDING_KEY), covered=True, used=False).first()
+    pending = LoginCode.objects.filter(pk=request.session.get(PENDING_KEY), covered=True, used=False, cleared=False).first()
     if pending is None:
         return redirect("board:me_login")
     form = VerifyForm(request.POST or None)

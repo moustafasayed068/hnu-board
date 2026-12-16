@@ -437,6 +437,10 @@ e-books platform (`e-books.hnu.edu.eg`) as PDFs, Excel files and Google Sheets; 
 - **Who uses it:** Admin → Login codes (superuser-only, view only) lists every code request with the
   student's name and whether they logged in, plus codes from levels not covered yet (one row per student,
   no email sent), so the owner knows which level + program to add an account for next.
+- **Unblocking a student:** limits are 5 wrong tries per code and 3 codes per hour. In Login codes, tick
+  any row of that student → action "Reset login limits for the selected students" → Go. Their unused
+  codes are marked `reset` (field `cleared`): they stop counting and can't log in; the student asks for a
+  new code. The log rows stay.
 - **Tests:** `board/tests/test_my_board.py`, `ebooks-worker/test_worker.py`.
 
 ## Optional later improvements (not MVP)
