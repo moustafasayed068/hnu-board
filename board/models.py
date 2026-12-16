@@ -336,6 +336,9 @@ class LoginCode(models.Model):
     )
     attempts = models.PositiveSmallIntegerField(default=0)
     used = models.BooleanField(default=False)
+    cleared = models.BooleanField(
+        default=False, help_text="Reset by an admin: no longer counts toward the limits, and can't be used to log in."
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -348,7 +351,9 @@ class LoginCode(models.Model):
     def status(self):
         if not self.covered:
             return "not covered"
-        return "logged in" if self.used else "code sent"
+        if self.used:
+            return "logged in"
+        return "reset" if self.cleared else "code sent"
 
 
 class ClassSlot(models.Model):

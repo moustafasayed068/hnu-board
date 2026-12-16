@@ -39,6 +39,8 @@ PythonAnywhere Bash: `cd ~/hnu-board && git pull` → `python manage.py migrate`
 3. **Courses:** لو كود مادة مش موجود في `board/fixtures/hnu_courses.json`، ضيفه.
 4. **Extras:** أي مواد على Drive → ملف في `board/materials_extra/` + `load_materials`.
 5. تابع Admin → Login codes → `not covered` عشان تعرف مين محتاج level.
+6. طالب اتقفل (5 محاولات غلط أو 3 أكواد في الساعة)؟ Admin → Login codes → علّم أي صف بتاعه → Action
+   `Reset login limits for the selected students` → Go. بعدها يطلب كود جديد.
 
 ## Open problems / watch
 - الفلاتر بتعتمد على العناوين (Lectures/Sections، online links، assignments). لو حاجة اتحطت غلط، عدّل regex في `board/materials.py` (`GROUPS`, `NOT_STUDY_TITLE`, `ONLINE_*`) وضيف test.
