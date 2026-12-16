@@ -99,6 +99,11 @@
       <span class="mb-grade__subject" dir="auto">{{ total.name }}</span>
       <span class="mb-grade__score">{{ total.score }}<small> / {% if total.out_of %}{{ total.out_of }}{% else %}?{% endif %}</small>{% if total.percent is not None %} <small class="mb-total__pct">{{ total.percent }}%</small>{% endif %}</span>
       {% if total.percent is not None %}<span class="mb-bar" aria-hidden="true"><i class="mb-bar__me" style="width: {{ total.percent }}%"></i></span>{% endif %}
+      <table class="mb-kinds">
+        {% for kind in total.kinds %}
+        <tr><th>{{ kind.name }}</th><td>{{ kind.score }} / {% if kind.out_of %}{{ kind.out_of }}{% else %}?{% endif %}</td><td>{% if kind.percent is not None %}{{ kind.percent }}%{% endif %}</td></tr>
+        {% endfor %}
+      </table>
       <span class="mb-grade__parts" dir="auto">{% for item in total.items %}{{ item.label }} {{ item.score }}{% if item.out_of %}/{{ item.out_of }}{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</span>
       {% if total.missing %}<span class="mb-total__missing" dir="auto">Full mark not in the file{{ total.missing|length|pluralize }}: {{ total.missing|join:", " }}{% if total.known_out_of != "0" %} (the rest is out of {{ total.known_out_of }}){% endif %}</span>{% endif %}
     </div>

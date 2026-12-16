@@ -647,6 +647,35 @@ def score_items(record):
              "file": record.file}]
 
 
+KIND_NAMES = {"quiz": "Quizzes", "midterm": "Midterm", "final": "Final", "assignment": "Assignments",
+              "project": "Project", "lab": "Labs"}
+
+
+def totals_by_kind(items, covered):
+    """The subject's parts grouped by kind: Quizzes 10 / 12, Midterm 24 / ?, Assignments 9.5 / ?.
+
+    Each kind has its own full mark, added up from its parts; it is None if one part's mark is unknown.
+    Parts of a file whose whole-total mark was typed in the admin have no mark of their own, so their
+    kind's mark is unknown unless every part says its own.
+    """
+    kinds = {}
+    for item in items:
+        name = KIND_NAMES.get(item["key"][0], "Other") if item["key"] else "Other"
+        kind = kinds.setdefault(name, {"name": name, "score": 0.0, "out_of": 0.0, "known": True})
+        kind["score"] += item["score"]
+        if item["out_of"]:
+            kind["out_of"] += item["out_of"]
+        else:
+            kind["known"] = False
+    order = list(KIND_NAMES.values()) + ["Other"]
+    return [
+        {"name": k["name"], "score": short_number(k["score"]),
+         "out_of": short_number(k["out_of"]) if k["known"] else None,
+         "percent": round(100 * k["score"] / k["out_of"]) if k["known"] and k["out_of"] else None}
+        for k in sorted(kinds.values(), key=lambda k: order.index(k["name"]))
+    ]
+
+
 def subject_totals(grades):
     """Per subject: the sum of every grade the student has, and what it is out of.
 
@@ -685,6 +714,7 @@ def subject_totals(grades):
         out_of = None if missing else known
         totals.append({
             "name": group["name"],
+            "kinds": totals_by_kind(items, covered),
             "score": short_number(score),
             "out_of": short_number(out_of) if out_of else None,
             "known_out_of": short_number(known),
