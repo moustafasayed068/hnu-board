@@ -10,6 +10,7 @@ from datetime import date, datetime, time, timedelta
 
 from django.utils import timezone
 
+from .grade_rules import FILE_RULES
 from .models import ClassSlot, Course, EbookFile, ExamSlot, Post, StudentRecord
 
 UPCOMING_DAYS = 45
@@ -24,7 +25,7 @@ NOISE_HEADER = re.compile(
 GROUP_HEADER = re.compile(r"group|grp|المجموعة|مجموعة|جروب", re.I)
 SECTION_HEADER = re.compile(r"section|sec|السكشن|سكشن", re.I)
 SCORE_HEADER = re.compile(r"grade|score|mark|midterm|final|quiz|total|درج|مجموع|ميدترم", re.I)
-OUT_OF = re.compile(r"[\(\[]\s*(\d+(?:\.\d+)?)\s*[\)\]]|(?:out of|from|/)\s*(\d+)", re.I)
+OUT_OF = re.compile(r"[\(\[]\s*(\d+(?:\.\d+)?)\s*[\)\]]|(?:out of|from|/)\s*(\d+(?:\.\d+)?)", re.I)
 NUMBER = re.compile(r"^\d+(?:\.\d+)?$")
 DATE = re.compile(r"\b(\d{1,2})\s*/\s*(\d{1,2})\s*/\s*(20\d{2})\b")
 TIME = re.compile(r"\b(\d{1,2}):(\d{2})\s*(AM|PM|ص|م)?", re.I)
@@ -83,14 +84,23 @@ def normalize_day(text):
     return text
 
 
+def mapped_header(file, header):
+    mapping = FILE_RULES.get(file.key, {}).get("headers", {})
+    return mapping.get(header.strip(), header)
+
+
 def clean_cells(record):
     """[(header, value)] of a record without noise columns, Arabic the right way round."""
-    pairs = [(unicodedata.normalize("NFKC", h), unicodedata.normalize("NFKC", v)) for h, v in record.cells]
+    pairs = [(unicodedata.normalize("NFKC", h), unicodedata.normalize("NFKC", v)) for h, v in record.effective_cells]
     if arabic_is_reversed([v for _, v in pairs] + [h for h, _ in pairs]):
         pairs = [(unreverse(h), unreverse(v)) for h, v in pairs]
     shown = []
     for header, value in pairs:
-        if value == record.student_code or NOISE_HEADER.fullmatch(header.strip()):
+        if value == record.student_code:
+            continue
+        if record.file_id and record.file.kind == EbookFile.Kind.GRADES:
+            header = mapped_header(record.file, header)
+        if not header or NOISE_HEADER.fullmatch(header.strip()):
             continue
         if re.search(r"day|اليوم", header, re.I) or normalize_day(value) != value:
             value = normalize_day(value)
@@ -519,11 +529,11 @@ def coming_up(profile, schedule_records):
 # ---------- grades ----------
 
 PART_HEADER = re.compile(
-    r"grade|score|mark|midterm|final|quiz|assignment|task|lab|project|practical|attendance|bonus|"
-    r"درج|ميدترم|كويز|تكليف|حضور|مشروع|عملي",
+    r"grade|score|mark|mid[ -]?term|final|quiz|assignment|task|lab|project|practical|attendance|bonus|\b(?:q|a)\s*\d+\b|"
+    r"درج|ميد|كويز|تكليف|حضور|مشروع|عملي|بونص|نهائي|فاينال|اسايمنت|\bmid\b|\bassign\b",
     re.I,
 )
-TOTAL_HEADER = re.compile(r"total|sum|overall|مجموع|اجمالي|إجمالي", re.I)
+TOTAL_HEADER = re.compile(r"(?<![a-z])(?:total|sum|overall)(?![a-z])|مجموع|اجمالي|إجمالي", re.I)
 
 
 def short_number(value):
@@ -538,16 +548,34 @@ def grade_of(record):
     Midterm) gives their total, with each part listed, unless the file has its own Total column.
     `headers` are the columns the score is made of, so the class average uses the same sum.
     """
-    numbers = [(h, v) for h, v in record.cells_shown if NUMBER.match(v.strip())]
-    total = next(((h, v) for h, v in numbers if TOTAL_HEADER.search(h)), None)
-    parts = [(h, v) for h, v in numbers if PART_HEADER.search(h) or OUT_OF.search(h)]
+    # Explicit aggregate bonus columns supersede their week/assignment breakdown.
+    has_assignment_bonus = any(re.search(r"assignments?\s+bonus", h, re.I)
+                               for h, _ in record.cells_shown)
+    numbers = [(h, v.strip()) for h, v in record.cells_shown
+               if not (has_assignment_bonus and re.match(r"week\s*\d+", h, re.I))
+               if NUMBER.fullmatch(v.strip()) and not re.search(r"submitted|submission count|عدد التسليم", h, re.I)]
+    ungraded = [h for h, v in record.cells_shown
+                if part_key(h) and v.strip().upper() in {"N/A", "NA", "NOT GRADED"}]
+    totals = [(h, v) for h, v in numbers if TOTAL_HEADER.search(h) and not part_key(h)]
+    if len(totals) > 1:
+        return None
+    total = totals[0] if totals else None
+    parts = [(h, v) for h, v in numbers if PART_HEADER.search(h) or OUT_OF.search(h) or part_key(h)]
+    # A category subtotal replaces the numbered columns it summarizes.
+    for kind in ("quiz", "assignment"):
+        subgroup = [p for p in parts if part_key(p[0]) == (kind, "")
+                    and (TOTAL_HEADER.search(p[0]) or PLURAL.search(p[0]))]
+        if len(subgroup) > 1:
+            return None
+        if subgroup:
+            parts = [p for p in parts if p == subgroup[0] or (part_key(p[0]) or ("",))[0] != kind]
     if total:
-        parts = [(h, v) for h, v in parts if (h, v) != total]
+        parts = [(h, v) for h, v in parts if not (TOTAL_HEADER.search(h) and not part_key(h))]
         chosen, headers = total, [total[0]]
     elif len(parts) >= 2:
         score = sum(float(v) for _, v in parts)
         return {
-            "label": "Total", "score": short_number(score), "out_of": None, "headers": [h for h, _ in parts],
+            "ungraded": ungraded, "label": "Total", "score": short_number(score), "out_of": None, "headers": [h for h, _ in parts],
             "parts": [{"label": h, "score": short_number(v)} for h, v in parts],
         }
     elif parts:
@@ -556,7 +584,7 @@ def grade_of(record):
         return None
     limit = OUT_OF.search(chosen[0])
     return {
-        "label": chosen[0], "score": short_number(chosen[1]),
+        "ungraded": ungraded, "published": bool(total), "label": chosen[0], "score": short_number(chosen[1]),
         "out_of": (limit.group(1) or limit.group(2)) if limit else None, "headers": headers,
         "parts": [{"label": h, "score": short_number(v)} for h, v in parts],
     }
@@ -568,17 +596,19 @@ def class_stats(record, grade):
     Everyone's score is built from the same columns as the student's (one column, or the sum of
     the parts). Only totals are shown, never another student's score.
     """
-    if not grade:
+    if not grade or grade.get("ungraded"):
         return None
     wanted = [unicodedata.normalize("NFKC", h) for h in grade.get("headers") or [grade["label"]]]
     scores = []
-    for cells in StudentRecord.objects.filter(file_id=record.file_id).values_list("cells", flat=True):
+    for cells in StudentRecord.objects.filter(file_id=record.file_id).values_list("cells", "reparsed_cells"):
+        cells = cells[1] if cells[1] is not None else cells[0]
         row = {}
         for header, value in cells:  # the stored header, and the same header the right way round
             header = unicodedata.normalize("NFKC", header)
-            row[header] = row[unreverse(header)] = value.strip()
+            for name in (header, unreverse(header)):
+                row[mapped_header(record.file, name)] = value.strip()
         values = [row.get(h, "") for h in wanted]
-        if any(NUMBER.match(v) for v in values):
+        if all(NUMBER.fullmatch(v) for v in values):
             scores.append(sum(float(v) for v in values if NUMBER.match(v)))
     if len(scores) < 5:
         return None
@@ -599,11 +629,17 @@ def class_stats(record, grade):
 
 # ---------- subject totals ----------
 
+PLURAL = re.compile(r"quizzes|assignments|كويزات|تكليفات", re.I)
+COURSEWORK = re.compile(r"class[ _-]*work|course[ _-]*work|[أا]عمال السنة|[أا]عمال السنه", re.I)
+
 PART_KINDS = [
+    ("bonus", re.compile(r"bonus|بونص", re.I)),
     ("midterm", re.compile(r"mid|ميد", re.I)),
     ("final", re.compile(r"final|فاينال|نهائي", re.I)),
-    ("quiz", re.compile(r"quiz|كويز", re.I)),
-    ("assignment", re.compile(r"assignment|assign|تكليف|اسايمنت", re.I)),
+    ("quiz", re.compile(r"quiz|كويز|\bq(?=\s*\d)", re.I)),
+    ("assignment", re.compile(r"assignment|assign|تكليف|اسايمنت|\ba(?=\s*\d)", re.I)),
+    ("attendance", re.compile(r"attendance|حضور", re.I)),
+    ("task", re.compile(r"task", re.I)),
     ("project", re.compile(r"project|مشروع", re.I)),
     ("lab", re.compile(r"lab|practical|عملي", re.I)),
 ]
@@ -620,7 +656,7 @@ def part_key(*texts):
         if found:
             rest = OUT_OF.sub(" ", text[found.end():])
             number = re.match(r"\s*[-_#]?\s*(\d{1,2})\b", rest)
-            return (kind, number.group(1) if number else "")
+            return (kind, str(int(number.group(1))) if number else "")
     return None
 
 
@@ -633,10 +669,11 @@ def column_scores(file, header):
     """Everyone's score in one column of a file (the stored header, either way round)."""
     header = unicodedata.normalize("NFKC", header)
     scores = []
-    for cells in StudentRecord.objects.filter(file=file).values_list("cells", flat=True):
+    for cells in StudentRecord.objects.filter(file=file).values_list("cells", "reparsed_cells"):
+        cells = cells[1] if cells[1] is not None else cells[0]
         for h, value in cells:
             h = unicodedata.normalize("NFKC", h)
-            if header in (h, unreverse(h)) and NUMBER.match(value.strip()):
+            if header in (mapped_header(file, h), mapped_header(file, unreverse(h))) and NUMBER.match(value.strip()):
                 scores.append(float(value))
                 break
     return scores
@@ -672,38 +709,41 @@ def small_mark(file, header, score):
 def score_items(record):
     """The scores one grades file gives, one item per part: {"key", "label", "score", "out_of"}.
 
-    A file with several score columns and no Total column gives one item per column, so a quiz or
-    midterm that also has its own file isn't counted twice. Otherwise the file is one item.
+    Keep components even when a published total has units or a localized label.
+    The merge step reconciles their scores with the published value.
     A midterm with no full mark anywhere gets 20 or 30 from `midterm_mark`; a quiz or assignment 2.5.
     """
     grade = record.grade
     if not grade:
         return []
-    if grade["label"] == "Total" and grade["parts"]:
+    if grade["parts"]:
         items = [{"key": part_key(p["label"]), "label": p["label"], "score": float(p["score"]),
                   "out_of": full_mark(p["label"]), "header": p["label"], "file": record.file}
                  for p in grade["parts"]]
     else:
         out_of = record.file.out_of or (float(grade["out_of"]) if grade["out_of"] else None)
         key = part_key(grade["label"]) or part_key(record.file.title)
+        if not part_key(grade["label"]) and sum(bool(p.search(record.file.title)) for _, p in PART_KINDS) > 1:
+            key = None
         items = [{"key": key, "label": record.file.title, "score": float(grade["score"]), "out_of": out_of,
                   "header": grade["label"], "file": record.file}]
     for item in items:
+        item["explicit"] = bool(item["out_of"])
         kind = item["key"][0] if item["key"] else None
         if item["out_of"]:
             continue
         if kind == "midterm":
             item["out_of"] = midterm_mark(record.file, item["header"], item["score"])
-        elif kind in ("quiz", "assignment"):
+        elif kind in ("quiz", "assignment") and not PLURAL.search(item["header"]):
             item["out_of"] = small_mark(record.file, item["header"], item["score"])
     return items
 
 
 KIND_NAMES = {"quiz": "Quizzes", "midterm": "Midterm", "final": "Final", "assignment": "Assignments",
-              "project": "Project", "lab": "Labs"}
+              "project": "Project", "lab": "Labs", "coursework": "Coursework", "bonus": "Bonus", "attendance": "Attendance", "task": "Tasks"}
 
 
-def totals_by_kind(items, covered):
+def totals_by_kind(items):
     """The subject's parts grouped by kind: Quizzes 10 / 12, Midterm 24 / ?, Assignments 9.5 / ?.
 
     Each kind has its own full mark, added up from its parts; it is None if one part's mark is unknown.
@@ -729,53 +769,135 @@ def totals_by_kind(items, covered):
 
 
 def subject_totals(grades):
-    """Per subject: the sum of every grade the student has, and what it is out of.
-
-    `grades` are newest first. A part seen in two files (Quiz 1 in "Quiz 1 & 2 Grades" and in
-    "Quiz1 grades") is counted once, from the file that lists several parts, else the newest; a full
-    mark known from either file is kept. `out_of` is None when a part's full mark isn't known.
-    """
-    subjects = {}
+    """Merge newest first. The per-file rows remain available for audit."""
+    groups = defaultdict(list)
     for record in grades:
         subject = record.file.subject
-        group = subjects.setdefault(subject.course_id or subject.name, {"name": subject.name, "records": []})
-        group["records"].append(record)
+        groups[("course", subject.course_id) if subject.course_id else ("subject", subject.pk)].append(record)
+    return [merge_grades(records) for records in groups.values()]
 
-    totals = []
-    for group in subjects.values():
-        files = [score_items(r) for r in group["records"]]
-        files.sort(key=lambda items: len(items) < 2)  # files with several parts first, newest first within
-        items, by_key = [], {}
-        for file_items in files:
-            for item in file_items:
-                same = by_key.get(item["key"]) if item["key"] else None
-                if same:
-                    same["out_of"] = same["out_of"] or item["out_of"]
-                    continue
-                items.append(item)
-                if item["key"]:
-                    by_key[item["key"]] = item
-        if not items:
+
+def merge_grades(records):
+    items, limits, blocked, warnings = {}, [], set(), []
+    coursework = {"midterm", "quiz", "assignment", "bonus", "attendance", "task", "project", "lab"}
+    superseded, pending = set(), {}
+    for record in records:
+        file, grade = record.file, record.grade
+        if file.key in superseded:
             continue
-        # A file with several parts and a full mark typed in the admin: that mark is its whole total.
-        covered = {i["file"].pk: i["file"].out_of for i in items
-                   if i["file"].out_of and sum(j["file"] == i["file"] for j in items) > 1}
-        missing = [i["label"] for i in items if not i["out_of"] and i["file"].pk not in covered]
-        known = sum(covered.values()) + sum(i["out_of"] or 0 for i in items if i["file"].pk not in covered)
-        score = sum(i["score"] for i in items)
-        out_of = None if missing else known
-        totals.append({
-            "name": group["name"],
-            "kinds": totals_by_kind(items, covered),
-            "score": short_number(score),
-            "out_of": short_number(out_of) if out_of else None,
-            "known_out_of": short_number(known),
-            "percent": round(100 * score / out_of) if out_of else None,
-            "missing": missing,
-            "items": [{"label": i["label"], "score": short_number(i["score"]),
-                       "out_of": short_number(i["out_of"]) if i["out_of"] else None} for i in items],
-        })
-    return totals
+        if not grade:
+            warnings.append("Unreadable grade: " + file.title)
+            continue
+        rules = FILE_RULES.get(file.key, {})
+        scope = rules.get("scope")
+        # Only an explicitly reviewed replacement with readable scores suppresses an older file.
+        if set(rules.get("required_headers", ())).issubset(h for h, _ in record.cells_shown):
+            superseded.update(rules.get("supersedes", []))
+        for header in grade.get("ungraded", []):
+            key = part_key(header)
+            if key and key not in items:
+                pending[key] = header
+        parts = score_items(record)
+        mark = file.out_of or full_mark(grade["label"])
+        combined = grade.get("published") or COURSEWORK.search(file.title)
+        if scope == "separate" and not grade["parts"] and not parts[0]["key"]:
+            parts[0]["key"] = ("independent", file.key)
+        if not grade["parts"] and (scope == "coursework" or
+                                    (scope != "separate" and combined and not parts[0]["key"])):
+            if scope != "coursework" and len(records) > 1:
+                warnings.append("Confirm which assessments are included in " + file.title)
+            # Never distribute a single published score among guessed components.
+            parts[0].update(key=("coursework", ""), out_of=mark)
+            if any(k[0] in coursework for k in items):
+                warnings.append("Check later changes against " + file.title)
+            blocked.update(coursework)
+        keys = set()
+        for part in parts:
+            key = part["key"]
+            if not key:
+                key = ("other", " ".join(part["label"].casefold().split()))
+                if len(records) > 1 and scope != "separate":
+                    warnings.append("Unclassified assessment: " + part["label"])
+            kind, number = key
+            if key in pending:
+                continue
+            if kind in blocked:
+                if number and (kind, "") in items:
+                    aggregate = items[kind, ""]
+                    if not (PLURAL.search(aggregate["header"]) or TOTAL_HEADER.search(aggregate["header"])
+                            or PLURAL.search(aggregate["file"].title)):
+                        warnings.append("Check unnumbered assessment in " + aggregate["file"].title)
+                continue
+            if key in keys:
+                warnings.append("Repeated column in " + file.title)
+                continue
+            keys.add(key)
+            if key in items:
+                old = items[key]
+                if part["explicit"] and not old["explicit"]:
+                    old.update(out_of=part["out_of"], explicit=True)
+                continue
+            if kind in ("quiz", "assignment") and not number:
+                if any(k[0] == kind for k in items):
+                    warnings.append("Check overlapping scores in " + file.title)
+                    continue
+                blocked.add(kind)
+            items[key] = part
+        if grade["parts"] and keys and all(k in items for k in keys):
+            if all(items[k]["file"] != file for k in keys):
+                if mark and len(keys) == len(parts):
+                    limits.append((keys, mark))
+                continue
+            if grade.get("published") and len(keys) != len(parts):
+                warnings.append("Check subtotal coverage in " + file.title)
+            elif grade.get("published"):
+                # Weighted, capped or rounded totals take precedence over raw parts.
+                raw = sum(p["score"] for p in parts)
+                if short_number(raw) != grade["score"]:
+                    if any(items[k]["file"] != file for k in keys):
+                        warnings.append("Check revised scores against " + file.title)
+                    else:
+                        for k in keys:
+                            items[k]["covered_score"] = True
+                        items[("published", file.pk)] = dict(
+                            key=None, label=file.title, score=float(grade["score"]),
+                            out_of=None, file=file, explicit=False, adjustment=True)
+            if mark and len(keys) == len(parts):
+                limits.append((keys, mark))
+
+    # A published full mark may include a cap or bonus. Apply it once,
+    # only when its full set of components is still represented.
+    covered, known = set(), 0
+    for keys, mark in limits:
+        if keys.issubset(items) and not keys.intersection(covered):
+            covered.update(keys)
+            known += mark
+    missing = []
+    for key, part in items.items():
+        if key not in covered and not part.get("adjustment"):
+            if key[0] == "bonus":
+                continue
+            if part["out_of"]:
+                known += part["out_of"]
+            else:
+                missing.append(part["label"])
+    shown = [p for p in items.values() if not p.get("covered_score")]
+    score = sum(p["score"] for p in shown)
+    if not shown:
+        warnings.append("No readable scores yet.")
+    limit = known if not missing and not warnings else None
+    if limit and score > limit and not any(k[0] == "bonus" for k in items):
+        warnings.append("Score exceeds the full mark. Check the source files.")
+        limit = None
+    return {
+        "name": records[0].file.subject.name, "pending": list(pending.values()), "warnings": list(dict.fromkeys(warnings)),
+        "score": short_number(score), "out_of": short_number(limit) if limit else None,
+        "percent": round(100 * score / limit) if limit else None,
+        "known_out_of": short_number(known), "missing": missing,
+        "kinds": totals_by_kind(shown),
+        "items": [{"label": i["label"], "score": short_number(i["score"]),
+                   "out_of": short_number(i["out_of"]) if i["out_of"] else None} for i in shown],
+    }
 
 
 # ---------- the whole page ----------
