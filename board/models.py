@@ -309,6 +309,12 @@ class StudentRecord(models.Model):
     file = models.ForeignKey(EbookFile, on_delete=models.CASCADE, related_name="records")
     student_code = models.CharField(max_length=9, db_index=True)
     cells = models.JSONField(default=list)
+    # A reviewed re-import is a separate layer; the original cells remain unchanged.
+    reparsed_cells = models.JSONField(null=True, blank=True, editable=False)
+
+    @property
+    def effective_cells(self):
+        return self.reparsed_cells if self.reparsed_cells is not None else self.cells
 
     class Meta:
         ordering = ["file", "pk"]

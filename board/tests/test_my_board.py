@@ -334,6 +334,13 @@ class BoardPostMatchTests(BoardTestCase):
 
     def test_weekday_gets_its_date_from_the_board_post(self):
         from datetime import datetime
+        from unittest.mock import patch
+
+        # The fixture names 13 December and must be published near that date.
+        fixed = timezone.make_aware(datetime(2026, 12, 12, 12))
+        clock = patch("django.utils.timezone.now", return_value=fixed)
+        clock.start()
+        self.addCleanup(clock.stop)
 
         from board.my_board import build_page
         from board.models import AcademicYear
@@ -540,6 +547,160 @@ class SubjectTotalTests(BoardTestCase):
         file.out_of = 40  # the admin's full mark wins
         file.save()
         self.assertEqual(self.totals()["DW"]["out_of"], "40")
+
+    def test_published_total_includes_bonus_and_has_its_own_cap(self):
+        subject = EbookSubject.objects.create(subject_id=17, name="Combined")
+        self.add_file(subject, "Midterm", ["Score[30]"], ["23"])
+        self.add_file(subject, "Quiz grades", ["Quiz1 (5)", "Quiz2 (7)"], ["3", "6"])
+        self.add_file(subject, "أعمال السنة", ["Bonus", "Quiz2 (7)", "Quiz1 (5)", "Midterm (30)",
+                                            "Total (40)"], ["1", "6", "3", "23", "33"])
+        before = list(StudentRecord.objects.values())
+        result = self.totals()["Combined"]
+        self.assertEqual((result["score"], result["out_of"], result["warnings"]), ("33", "40", []))
+        self.assertEqual(result, self.totals()["Combined"])
+        self.assertEqual(before, list(StudentRecord.objects.values()))
+
+    def test_latest_correction_wins_even_if_zero(self):
+        subject = EbookSubject.objects.create(subject_id=18, name="Updates")
+        self.add_file(subject, "Results", ["Quiz 1 (5)", "Midterm (30)"], ["4", "18"])
+        self.add_file(subject, "Midterm", ["Score"], ["0"])
+        t = self.totals()["Updates"]
+        self.assertEqual((t["score"], t["out_of"]), ("4", "35"))
+
+    def test_partial_files_keep_unrepeated_parts(self):
+        subject = EbookSubject.objects.create(subject_id=19, name="Partial")
+        self.add_file(subject, "Results", ["Quiz1 (5)", "Assignment 3 (5)", "Midterm (20)"], ["3", "4", "15"])
+        self.add_file(subject, "Update", ["Q01 (5)", "Quiz2 (5)", "Midterm (20)"], ["4", "3", "15"])
+        t = self.totals()["Partial"]
+        self.assertEqual((t["score"], t["out_of"]), ("26", "35"))
+
+    def test_subtotal_replaces_numbered_quizzes(self):
+        subject = EbookSubject.objects.create(subject_id=20, name="Category")
+        self.add_file(subject, "Quiz 1", ["Score (5)"], ["3"])
+        self.add_file(subject, "Quiz 2", ["Score (5)"], ["4"])
+        self.add_file(subject, "Results", ["Quizzes (10)", "Midterm (20)"], ["7", "17"])
+        t = self.totals()["Category"]
+        self.assertEqual((t["score"], t["out_of"]), ("24", "30"))
+
+    def test_unconfirmed_classwork_never_added_to_midterm(self):
+        from unittest.mock import patch
+        subject = EbookSubject.objects.create(subject_id=21, name="Scope")
+        self.add_file(subject, "Midterm", ["Grade (20)"], ["16"])
+        f = self.add_file(subject, "Classwork", ["Grade (40)"], ["36"])
+        self.assertTrue(self.totals()["Scope"]["warnings"])
+        for scope, expected in [("coursework", ("36", "40")), ("separate", ("52", "60"))]:
+            with patch.dict("board.my_board.FILE_RULES", {f.key: {"scope": scope}}):
+                t = self.totals()["Scope"]
+                self.assertEqual((t["score"], t["out_of"]), expected)
+                self.assertFalse(t["warnings"])
+
+    def test_unreadable_and_custom_header(self):
+        from unittest.mock import patch
+        subject = EbookSubject.objects.create(subject_id=22, name="Irregular")
+        self.add_file(subject, "Midterm", ["Grade (30)"], ["23"])
+        f = self.add_file(subject, "Updated", ["Submitted (2)", "Column 4"], ["4", "3"])
+        self.assertTrue(self.totals()["Irregular"]["warnings"])
+        with patch.dict("board.my_board.FILE_RULES", {f.key: {"headers": {"Column 4": "Quiz 1 (5)"}}}):
+            t = self.totals()["Irregular"]
+            self.assertEqual((t["score"], t["out_of"], t["warnings"]), ("26", "35", []))
+
+    def test_weighted_total_and_independent_final(self):
+        subject = EbookSubject.objects.create(subject_id=23, name="Weighted")
+        self.add_file(subject, "Midterm", ["Grade (30)"], ["23"])
+        self.add_file(subject, "Results", ["Midterm", "Quiz1", "إجمالي (35)"], ["23", "5", "27"])
+        self.add_file(subject, "Final", ["Grade (50)"], ["42"])
+        t = self.totals()["Weighted"]
+        self.assertEqual((t["score"], t["out_of"]), ("69", "85"))
+
+    def test_three_releases_with_project_and_localized_total(self):
+        subject = EbookSubject.objects.create(subject_id=24, name="Releases")
+        self.add_file(subject, "Midterm", ["Score (20)"], ["16"])
+        self.add_file(subject, "Results", ["Midterm", "Quiz1 (5)", "TOTAL [25]"], ["16", "4", "20"])
+        self.add_file(subject, "Update", ["المجموع (35)", "مشروع (10)", "كويز ١ (5)", "ميدترم"],
+                      ["29", "9", "4", "16"])
+        t = self.totals()["Releases"]
+        self.assertEqual((t["score"], t["out_of"], t["warnings"]), ("29", "35", []))
+
+    def test_ambiguous_files_keep_links_but_hide_misleading_total(self):
+        subject = EbookSubject.objects.create(subject_id=25, name="Uncertain")
+        self.add_file(subject, "Midterm", ["Score (20)"], ["16"])
+        self.add_file(subject, "Grade update", ["Total (25)"], ["20"])
+        self.add_file(subject, "Grade update", ["Total (35)"], ["29"])
+        session = self.client.session
+        session["my_board_code"] = CODE
+        session.save()
+        response = self.client.get(reverse("board:me"))
+        self.assertContains(response, "Needs review")
+        self.assertNotContains(response, "65<small>")
+        self.assertContains(response, 'class="mb-grade"', count=3)
+        self.assertEqual(StudentRecord.objects.count(), 3)
+
+    def test_updated_assignment_bonus_and_midterm(self):
+        subject = EbookSubject.objects.create(subject_id=88, name="DW")
+        self.add_file(subject, "Midterm Grades", ["Grade (30)"], ["22"])
+        old = self.add_file(subject, "Quiz 1 + Assignments Grades", ["Submitted (2)"], ["4 2"])
+        old.key = "storage:38300"
+        old.save()
+        updated = self.add_file(subject, "After Update", ["Quiz out of 5", "Week 1 out of 1",
+                                "Week 2 out of 1", "Assignments Bonus out of 2"], ["3","0","1","1"])
+        updated.key = "storage:38574"
+        updated.save()
+        t = self.totals()["DW"]
+        self.assertEqual((t["score"], t["out_of"], t["warnings"]), ("26","35",[]))
+        self.assertEqual(StudentRecord.objects.filter(file=old).count(), 1)
+
+        row = StudentRecord.objects.get(file=updated)
+        original = row.cells
+        row.reparsed_cells = [[h, "N/A" if h == "Quiz out of 5" else v] for h,v in original]
+        row.save(update_fields=["reparsed_cells"])
+        t = self.totals()["DW"]
+        self.assertEqual((t["score"], t["out_of"]), ("23","30"))
+        self.assertEqual(t["pending"], ["Quiz out of 5"])
+        row.refresh_from_db()
+        self.assertEqual(row.cells, original)
+        row.reparsed_cells = [[h, "0" if h == "Quiz out of 5" else v] for h,v in original]
+        row.save(update_fields=["reparsed_cells"])
+        t = self.totals()["DW"]
+        self.assertEqual((t["score"],t["out_of"],t["pending"]), ("23","35",[]))
+
+    def test_reviewed_classwork_total_replaces_midterm(self):
+        subject = EbookSubject.objects.create(subject_id=89, name="PS")
+        self.add_file(subject, "Midterm Grades", ["Score[20]"], ["15"])
+        latest = self.add_file(subject, "Classwork Grades", ["Class Work (40)"], ["37"])
+        latest.key = "storage:38473"
+        latest.save()
+        self.add_file(subject, "Final", ["Score (60)"], ["45"])
+        t = self.totals()["PS"]
+        self.assertEqual((t["score"], t["out_of"], t["warnings"]), ("82","100",[]))
+
+    def test_repair_command_dry_run_idempotent_and_preserves_original(self):
+        from django.core.management import call_command, CommandError
+        from unittest.mock import patch
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        subject = EbookSubject.objects.create(subject_id=90, name="DW")
+        f = self.add_file(subject, "Data Wrangling Grades", ["Column 1"], ["unreadable"])
+        f.key = "storage:38574"
+        f.save()
+        cells = [["Quiz out of 5","3"],["Week 1 out of 1","0"],["Week 2 out of 1","1"],["Assignments Bonus out of 2","1"]]
+        before = StudentRecord.objects.get(file=f).cells
+        with TemporaryDirectory() as directory, patch.dict(
+            "board.management.commands.repair_grade_file.VERIFIED_SOURCES",
+            {f.key:("fixture",1,{h for h,v in cells})}
+        ):
+            p = Path(directory) / "fixture.json"
+            p.write_text(json.dumps({"key":f.key,"sha256":"fixture","records":[{"code":CODE,"cells":cells}]}))
+            call_command("repair_grade_file",str(p))
+            self.assertIsNone(StudentRecord.objects.get(file=f).reparsed_cells)
+            call_command("repair_grade_file",str(p),"--apply")
+            self.assertEqual(StudentRecord.objects.get(file=f).cells,before)
+            self.assertEqual(StudentRecord.objects.get(file=f).reparsed_cells,cells)
+            call_command("repair_grade_file",str(p),"--apply")
+            p.write_text(json.dumps({"key":f.key,"sha256":"fixture","records":[{"code":"900000000","cells":cells}]}))
+            with self.assertRaises(CommandError):
+                call_command("repair_grade_file",str(p),"--apply")
+            self.assertEqual(StudentRecord.objects.count(),1)
+            self.assertEqual(StudentRecord.objects.get(file=f).reparsed_cells,cells)
 
     def test_page_shows_the_totals_section(self):
         from django.contrib.sessions.backends.db import SessionStore

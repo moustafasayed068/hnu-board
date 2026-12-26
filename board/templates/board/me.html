@@ -97,6 +97,7 @@
     {% for total in totals %}
     <div class="mb-total">
       <span class="mb-grade__subject" dir="auto">{{ total.name }}</span>
+      {% if total.warnings %}<strong>Needs review</strong>{% for warning in total.warnings %}<span class="mb-total__missing" dir="auto">{{ warning }}</span>{% endfor %}{% else %}
       <span class="mb-grade__score">{{ total.score }}<small> / {% if total.out_of %}{{ total.out_of }}{% else %}?{% endif %}</small>{% if total.percent is not None %} <small class="mb-total__pct">{{ total.percent }}%</small>{% endif %}</span>
       {% if total.percent is not None %}<span class="mb-bar" aria-hidden="true"><i class="mb-bar__me" style="width: {{ total.percent }}%"></i></span>{% endif %}
       <table class="mb-kinds">
@@ -105,7 +106,9 @@
         {% endfor %}
       </table>
       <span class="mb-grade__parts" dir="auto">{% for item in total.items %}{{ item.label }} {{ item.score }}{% if item.out_of %}/{{ item.out_of }}{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</span>
+      {% if total.pending %}<span class="mb-total__missing" dir="auto">Grade not reported: {{ total.pending|join:", " }}</span>{% endif %}
       {% if total.missing %}<span class="mb-total__missing" dir="auto">Full mark not in the file{{ total.missing|length|pluralize }}: {{ total.missing|join:", " }}{% if total.known_out_of != "0" %} (the rest is out of {{ total.known_out_of }}){% endif %}</span>{% endif %}
+      {% endif %}
     </div>
     {% endfor %}
   </div>
@@ -119,6 +122,7 @@
       {% if record.grade %}
       <span class="mb-grade__score">{{ record.grade.score }}{% if record.grade.out_of %}<small> / {{ record.grade.out_of }}</small>{% endif %}</span>
       {% if record.grade.parts %}<span class="mb-grade__parts" dir="auto">{% if record.grade.label == "Total" %}Total of {% endif %}{% for part in record.grade.parts %}{{ part.label }} {{ part.score }}{% if not forloop.last %} · {% endif %}{% endfor %}</span>{% endif %}
+      {% if record.grade.ungraded %}<span class="mb-total__missing">Grade not reported: {{ record.grade.ungraded|join:", " }}</span>{% endif %}
       {% if record.stats %}
       <span class="mb-bar" aria-hidden="true"><i class="mb-bar__avg" style="left: {{ record.stats.average_pos }}%"></i><i class="mb-bar__me" style="width: {{ record.stats.mine_pos }}%"></i></span>
       <span class="mb-grade__stats">
@@ -127,6 +131,7 @@
       </span>
       {% endif %}
       {% else %}
+      <strong>Score not extracted · Check original file</strong>
       <span class="mb-grade__raw" dir="auto">{% for h, v in record.cells_shown %}{{ h }}: {{ v }}{% if not forloop.last %} · {% endif %}{% endfor %}</span>
       {% endif %}
       <span class="mb-grade__file" dir="auto">{{ record.file.title }}</span>

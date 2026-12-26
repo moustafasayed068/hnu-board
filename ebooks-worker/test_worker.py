@@ -70,6 +70,17 @@ class HtmlTests(unittest.TestCase):
 
 
 class ExtractTests(unittest.TestCase):
+    def test_multiline_grade_header(self):
+        def w(text, x, y):
+            return {"text": text, "x0": x - 5, "x1": x + 5, "top": y}
+        lines = [[w("Quiz", 380, 80), w("Week 1", 430, 80), w("Assignments", 530, 80)],
+                 [w("#", 42, 90), w("Code", 70, 90), w("Student Name", 320, 90)],
+                 [w("out of 5", 380, 100), w("out of 1", 430, 100), w("out of 2", 530, 100)]]
+        self.assertEqual([v["text"] for v in extract.pdf_header(lines, 1)],
+                         ["#", "Code", "Student Name", "Quiz out of 5", "Week 1 out of 1", "Assignments out of 2"])
+        rows = [["Code","Quiz out of 5"], ["931230001","N/A"], ["931230002","0"]]
+        self.assertEqual([r["cells"][-1][1] for r in extract.records_from_rows(rows)], ["N/A","0"])
+
     def test_header_and_rows(self):
         rows = [
             ["DSC 404"],

@@ -29,7 +29,7 @@ def clean(value):
         return ""
     if isinstance(value, float) and value.is_integer():
         value = int(value)
-    text = " ".join(str(value).split())
+    text = " ".join(str(value).translate(dict.fromkeys(map(ord, "\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"))).split())
     return text[:MAX_CELL]
 
 
@@ -184,6 +184,36 @@ def fix_arabic_rows(rows):
     return [[flip(str(c)) if c and ARABIC.search(str(c)) else c for c in row] for row in rows]
 
 
+MARK_LINE = re.compile(r"^(?:out of|from|/)\s*\d+(?:\.\d+)?$", re.I)
+
+
+def pdf_header(lines, index):
+    """Merge adjacent split headings when a numeric-limit line confirms the extra columns.
+
+    The code/name line anchors the header. The previous line may contain the
+    grade column names and the next line their limits. Do not use page titles.
+    """
+    base = lines[index]
+    if index == 0 or index + 1 >= len(lines):
+        return base
+    prev, after = lines[index - 1], lines[index + 1]
+    if not after or not all(MARK_LINE.fullmatch(clean(w["text"])) for w in after):
+        return base
+    if min(w["top"] for w in after) - min(w["top"] for w in prev) > 45:
+        return base
+    def center(w):
+        return (w["x0"] + w["x1"]) / 2
+    extra = []
+    for suffix in after:
+        name = min(prev, key=lambda w: abs(center(w) - center(suffix)))
+        if abs(center(name) - center(suffix)) > 12 or any(abs(center(w) - center(suffix)) < 16 for w in base):
+            return base
+        extra.append({**name, "text": clean(name["text"]) + " " + clean(suffix["text"])})
+    if len({center(w) for w in extra}) != len(after):
+        return base
+    return sorted([*base, *extra], key=lambda w: w["x0"])
+
+
 def rows_from_pdf(data):
     """Table rows from a PDF, read from word positions (fast even for 2 MB timetables).
 
@@ -210,13 +240,22 @@ def rows_from_pdf(data):
             # Some PDFs draw each letter several times (fake bold): keep one copy.
             page = page.dedupe_chars()
             words = page.extract_words(keep_blank_chars=True, x_tolerance=1.5, use_text_flow=False)
-            for line in group_lines(words):
+            lines = [sorted(line, key=lambda w: w["x0"]) for line in group_lines(words)]
+            for index, line in enumerate(lines):
                 line.sort(key=lambda w: w["x0"])
                 texts = [unicodedata.normalize("NFKC", w["text"].strip()) for w in line]
                 has_code = find_code(texts) is not None
                 found_code = found_code or has_code
                 if not has_code or not header_centers:
                     if is_header(texts):
+                        line = pdf_header(lines, index)
+                        texts = [clean(unicodedata.normalize("NFKC", w["text"])) for w in line]
+                        # A bonus note in the document defines the assignment total as bonus.
+                        # Week columns are its breakdown, not additional grades.
+                        note = " ".join(clean(w["text"]) for l in lines[:index] for w in l)
+                        if re.search(r"assignments?\s+bonus\s+out of", note, re.I):
+                            texts = [re.sub(r"^Assignments?\s+(out of)", r"Assignments Bonus \1", t, flags=re.I)
+                                     for t in texts]
                         header_centers = [(w["x0"] + w["x1"]) / 2 for w in line]
                     yield texts
                     continue
